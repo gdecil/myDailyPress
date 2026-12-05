@@ -1,0 +1,133 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------- Effetto carta stampata ---------- */
+
+:root {
+  --paper-bg: #faf9f6;
+  --ink: #1a1a1a;
+  --rule: #c9c4b8;
+}
+
+.dark-paper {
+  --paper-bg: #1c1a17;
+  --ink: #e8e4da;
+  --rule: #3d3a34;
+}
+
+body {
+  background-color: var(--paper-bg);
+  color: var(--ink);
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Grana della carta: noise leggero via SVG inlining */
+.paper-grain {
+  position: relative;
+}
+.paper-grain::before {
+  content: "";
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  z-index: 40;
+}
+.dark-paper .paper-grain::before {
+  opacity: 0.06;
+}
+
+/* ---------- Filetti editoriali ---------- */
+
+.rule-thin {
+  border-top: 1px solid var(--rule);
+}
+.rule-double {
+  border-top: 3px double var(--rule);
+}
+.rule-heavy {
+  border-top: 2px solid var(--ink);
+}
+
+/* Drop cap per l'articolo di apertura */
+.dropcap::first-letter {
+  font-family: var(--font-playfair), Georgia, serif;
+  float: left;
+  font-size: 3.4em;
+  line-height: 0.82;
+  padding-right: 0.08em;
+  padding-top: 0.05em;
+}
+
+/* ---------- Colonne stile quotidiano ---------- */
+
+.newspaper-columns {
+  column-count: 2;
+  column-gap: 1.5rem;
+  column-rule: 1px solid var(--rule);
+}
+@media (min-width: 1024px) {
+  .newspaper-columns-3 {
+    column-count: 3;
+  }
+}
+
+/* ---------- Animazione cursore streaming ---------- */
+
+.streaming-cursor::after {
+  content: "▌";
+  animation: blink 0.9s steps(1) infinite;
+  opacity: 0.7;
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* ---------- Stampa / Export PDF ---------- */
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm 14mm;
+  }
+
+  /* Rimuovi tutta la chrome dell'app */
+  .no-print,
+  nav,
+  button,
+  aside.drawer {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .paper-grain::before {
+    display: none !important;
+  }
+
+  /* La griglia collassa in flusso verticale leggibile su A4 */
+  .print-stack {
+    display: block !important;
+  }
+  .print-break-inside-avoid {
+    break-inside: avoid;
+  }
+  article,
+  section {
+    break-inside: avoid-page;
+  }
+
+  a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.7em;
+    color: #444;
+    word-break: break-all;
+  }
+}
