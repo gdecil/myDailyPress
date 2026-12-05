@@ -34,6 +34,7 @@ export interface TranslatedArticle extends RawArticle {
 export interface SavedArticle {
   article: TranslatedArticle;
   savedAt: string;
+  hasFullTextTranslation?: boolean;
 }
 
 /** Richiesta di generazione edizione: batch di articoli da tradurre. */

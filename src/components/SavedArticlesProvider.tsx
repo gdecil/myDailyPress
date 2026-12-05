@@ -17,6 +17,11 @@ interface SavedArticlesContextValue {
   loading: boolean;
   error: string;
   toggleSaved: (article: TranslatedArticle) => Promise<void>;
+  saveFullArticleTranslation: (
+    article: TranslatedArticle,
+    translation: string,
+    model: string,
+  ) => Promise<void>;
 }
 
 const SavedArticlesContext = createContext<SavedArticlesContextValue | null>(null);
@@ -65,7 +70,12 @@ export default function SavedArticlesProvider({ children }: { children: ReactNod
         },
       );
       const result = (await response.json().catch(() => null)) as
-        | { article?: TranslatedArticle; savedAt?: string; error?: string }
+        | {
+            article?: TranslatedArticle;
+            savedAt?: string;
+            hasFullTextTranslation?: boolean;
+            error?: string;
+          }
         | null;
       if (!response.ok || (!alreadySaved && (!result?.article || !result.savedAt))) {
         throw new Error(result?.error ?? `Errore ${response.status} nel salvataggio dell'articolo.`);
@@ -73,7 +83,11 @@ export default function SavedArticlesProvider({ children }: { children: ReactNod
 
       const savedEntry =
         !alreadySaved && result?.article && result.savedAt
-          ? { article: result.article, savedAt: result.savedAt }
+          ? {
+              article: result.article,
+              savedAt: result.savedAt,
+              hasFullTextTranslation: result.hasFullTextTranslation ?? false,
+            }
           : null;
       setArticles((current) =>
         alreadySaved
@@ -87,10 +101,59 @@ export default function SavedArticlesProvider({ children }: { children: ReactNod
     [articles],
   );
 
+  const saveFullArticleTranslation = useCallback(
+    async (article: TranslatedArticle, translation: string, model: string) => {
+      const response = await fetch("/api/saved-articles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          article,
+          fullArticleTranslation: translation,
+          fullArticleModel: model,
+        }),
+      });
+      const result = (await response.json().catch(() => null)) as
+        | {
+            article?: TranslatedArticle;
+            savedAt?: string;
+            hasFullTextTranslation?: boolean;
+            error?: string;
+          }
+        | null;
+      if (
+        !response.ok ||
+        !result?.article ||
+        !result.savedAt ||
+        !result.hasFullTextTranslation
+      ) {
+        throw new Error(result?.error ?? `Errore ${response.status} nel salvataggio della traduzione.`);
+      }
+
+      const savedEntry: SavedArticle = {
+        article: result.article,
+        savedAt: result.savedAt,
+        hasFullTextTranslation: true,
+      };
+      setArticles((current) => [
+        savedEntry,
+        ...current.filter((entry) => entry.article.id !== article.id),
+      ]);
+      setError("");
+    },
+    [],
+  );
+
   const savedIds = useMemo(() => new Set(articles.map((entry) => entry.article.id)), [articles]);
   const value = useMemo(
-    () => ({ articles, savedIds, loading, error, toggleSaved }),
-    [articles, savedIds, loading, error, toggleSaved],
+    () => ({
+      articles,
+      savedIds,
+      loading,
+      error,
+      toggleSaved,
+      saveFullArticleTranslation,
+    }),
+    [articles, savedIds, loading, error, toggleSaved, saveFullArticleTranslation],
   );
 
   return <SavedArticlesContext.Provider value={value}>{children}</SavedArticlesContext.Provider>;

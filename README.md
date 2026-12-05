@@ -10,7 +10,7 @@ MyDailyPress è un quotidiano digitale locale che raccoglie articoli da feed RSS
 - Modello predefinito `qwen3:14b`; il modello resta caricato in Ollama tra le richieste.
 - Ricerca per parola chiave e filtri per categoria.
 - Apertura e traduzione in streaming del testo integrale, quando la fonte lo rende accessibile.
-- Salvataggio degli articoli in un database SQLite locale.
+- Salvataggio degli articoli e delle traduzioni integrali in un database SQLite locale. Le traduzioni integrali archiviate si riaprono senza recuperare nuovamente la pagina originale.
 - Data e ora di pubblicazione mostrate nel fuso `Europe/Rome`. Se il feed non fornisce una data valida, viene usata l’ora di acquisizione; per i vecchi articoli salvati o in cache si usa rispettivamente l’ora di salvataggio o di cache.
 
 ## Requisiti
@@ -94,7 +94,7 @@ L’app legge al massimo 20 elementi per feed, deduplica gli articoli e selezion
 
 ## Dati e archiviazione
 
-- **Articoli salvati:** SQLite, per impostazione predefinita in `data/mydailypress.sqlite`. La cartella viene creata automaticamente. Imposta `MYDAILYPRESS_DB_PATH` per usare un altro percorso.
+- **Articoli salvati e traduzioni integrali:** SQLite, per impostazione predefinita in `data/mydailypress.sqlite`. La cartella viene creata automaticamente. Imposta `MYDAILYPRESS_DB_PATH` per usare un altro percorso.
 - **Feed, preferenze e cache delle traduzioni:** `localStorage` del browser. La cache delle traduzioni scade dopo 12 ore ed è specifica per browser e indirizzo dell’app.
 - Per conservare i salvati, includi il file SQLite nei backup. Non cancellare `data/mydailypress.sqlite` se vuoi mantenere l’archivio.
 
@@ -105,7 +105,8 @@ L’app legge al massimo 20 elementi per feed, deduplica gli articoli e selezion
 - `POST /api/generate-edition` — traduce un gruppo di massimo 10 articoli.
 - `POST /api/translate-full` — estrae e traduce il testo integrale, restituendo eventi in streaming NDJSON.
 - `GET /api/saved-articles` — elenca gli articoli salvati.
-- `POST /api/saved-articles` — salva un articolo.
+- `GET /api/saved-articles?translationFor=<id>` — recupera la traduzione integrale archiviata per un articolo.
+- `POST /api/saved-articles` — salva un articolo e, se presente nel body, la sua traduzione integrale.
 - `DELETE /api/saved-articles?id=…` — rimuove un articolo salvato.
 
 ## Risoluzione dei problemi

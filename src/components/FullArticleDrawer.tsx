@@ -1,7 +1,8 @@
 "use client";
 
-import { AlertTriangle, ExternalLink, Loader2, X } from "lucide-react";
+import { AlertTriangle, Bookmark, Check, ExternalLink, Loader2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSavedArticles } from "@/components/SavedArticlesProvider";
 import type { TranslatedArticle } from "@/lib/types";
 
 interface FullArticleDrawerProps {
@@ -20,33 +21,73 @@ export default function FullArticleDrawer({ article, model, onClose }: FullArtic
   const [phase, setPhase] = useState<Phase>("idle");
   const [statusMsg, setStatusMsg] = useState("");
   const [translatedText, setTranslatedText] = useState("");
+  const [translationModel, setTranslationModel] = useState(model);
   const [errorMsg, setErrorMsg] = useState("");
+  const [savingTranslation, setSavingTranslation] = useState(false);
+  const [saveTranslationError, setSaveTranslationError] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const {
+    articles: savedArticles,
+    loading: savedArticlesLoading,
+    saveFullArticleTranslation,
+  } = useSavedArticles();
+  const hasSavedFullTranslation = article
+    ? savedArticles.some(
+        (saved) =>
+          saved.article.id === article.id && saved.hasFullTextTranslation === true,
+      )
+    : false;
 
   // Reset a ogni nuovo articolo aperto
   useEffect(() => {
     setPhase("idle");
     setStatusMsg("");
     setTranslatedText("");
+    setTranslationModel(model);
     setErrorMsg("");
-  }, [article?.id]);
+    setSavingTranslation(false);
+    setSaveTranslationError("");
+  }, [article?.id, model]);
 
   const startTranslation = useCallback(async () => {
-    if (!article) return;
+    if (!article || savedArticlesLoading) return;
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
 
     setPhase("extracting");
-    setStatusMsg("Estrazione del testo integrale…");
+    setStatusMsg(
+      hasSavedFullTranslation
+        ? "Caricamento della traduzione salvata…"
+        : "Estrazione del testo integrale…",
+    );
     setTranslatedText("");
+    setTranslationModel(model);
     setErrorMsg("");
 
     try {
+      if (hasSavedFullTranslation) {
+        const response = await fetch(
+          `/api/saved-articles?translationFor=${encodeURIComponent(article.id)}`,
+          { signal: ctrl.signal },
+        );
+        const result = (await response.json().catch(() => null)) as
+          | { translation?: string; model?: string; error?: string }
+          | null;
+        if (!response.ok || typeof result?.translation !== "string") {
+          throw new Error(result?.error ?? `Errore ${response.status} nel recupero della traduzione salvata.`);
+        }
+        setTranslatedText(result.translation);
+        setTranslationModel(result.model ?? model);
+        setStatusMsg("Traduzione recuperata dall'archivio SQLite.");
+        setPhase("done");
+        return;
+      }
+
       const res = await fetch("/api/translate-full", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -115,13 +156,28 @@ export default function FullArticleDrawer({ article, model, onClose }: FullArtic
       setErrorMsg(String(err));
       setPhase("error");
     }
-  }, [article, model]);
+  }, [article, model, savedArticlesLoading, hasSavedFullTranslation]);
 
   // Avvia la traduzione all'apertura del drawer
   useEffect(() => {
-    if (article) void startTranslation();
+    if (article && !savedArticlesLoading) void startTranslation();
     return () => abortRef.current?.abort();
-  }, [article, startTranslation]);
+  }, [article, savedArticlesLoading, startTranslation]);
+
+  const saveTranslation = async () => {
+    if (!article || phase !== "done" || !translatedText) return;
+    setSavingTranslation(true);
+    setSaveTranslationError("");
+    try {
+      await saveFullArticleTranslation(article, translatedText, model);
+    } catch (error) {
+      setSaveTranslationError(
+        error instanceof Error ? error.message : String(error),
+      );
+    } finally {
+      setSavingTranslation(false);
+    }
+  };
 
   // Auto-scroll durante lo streaming
   useEffect(() => {
@@ -225,6 +281,12 @@ export default function FullArticleDrawer({ article, model, onClose }: FullArtic
             </div>
           )}
 
+          {saveTranslationError && (
+            <p role="alert" className="mb-4 font-sans text-sm text-red-700 dark:text-red-300">
+              {saveTranslationError}
+            </p>
+          )}
+
           {translatedText ? (
             <div
               className={`font-serif text-[17px] leading-relaxed ${
@@ -250,7 +312,7 @@ export default function FullArticleDrawer({ article, model, onClose }: FullArtic
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-[var(--rule)] flex items-center justify-between font-sans text-xs">
+        <div className="p-4 border-t border-[var(--rule)] flex flex-wrap items-center justify-between gap-3 font-sans text-xs">
           <a
             href={article.link}
             target="_blank"
@@ -259,7 +321,30 @@ export default function FullArticleDrawer({ article, model, onClose }: FullArtic
           >
             Fonte originale: {getHostname(article.link)} <ExternalLink size={12} />
           </a>
-          <span className="text-[var(--rule)]">Tradotto da {model}</span>
+          <div className="flex flex-wrap items-center gap-3">
+            {phase === "done" && translatedText && (
+              <button
+                type="button"
+                onClick={() => void saveTranslation()}
+                disabled={savingTranslation || hasSavedFullTranslation}
+                className="inline-flex items-center gap-1.5 border border-[var(--rule)] rounded px-2.5 py-1.5 hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-60"
+              >
+                {savingTranslation ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : hasSavedFullTranslation ? (
+                  <Check size={13} />
+                ) : (
+                  <Bookmark size={13} />
+                )}
+                {savingTranslation
+                  ? "Salvataggio…"
+                  : hasSavedFullTranslation
+                    ? "Traduzione salvata"
+                    : "Salva traduzione"}
+              </button>
+            )}
+            <span className="text-[var(--rule)]">Tradotto da {translationModel}</span>
+          </div>
         </div>
       </aside>
     </>
