@@ -49,6 +49,11 @@ export interface GenerateEditionResponse {
   model: string;
 }
 
+export interface SharedEditionSnapshot {
+  articles: TranslatedArticle[];
+  generatedAt: string | null;
+}
+
 export interface TranslateFullRequest {
   url: string;
   title: string;

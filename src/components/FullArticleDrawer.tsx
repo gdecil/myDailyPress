@@ -33,6 +33,7 @@ export default function FullArticleDrawer({ article, model, onClose }: FullArtic
   const {
     articles: savedArticles,
     loading: savedArticlesLoading,
+    canManageSavedArticles,
     saveFullArticleTranslation,
   } = useSavedArticles();
   const hasSavedFullTranslation = article
@@ -322,7 +323,7 @@ export default function FullArticleDrawer({ article, model, onClose }: FullArtic
             Fonte originale: {getHostname(article.link)} <ExternalLink size={12} />
           </a>
           <div className="flex flex-wrap items-center gap-3">
-            {phase === "done" && translatedText && (
+            {canManageSavedArticles && phase === "done" && translatedText && (
               <button
                 type="button"
                 onClick={() => void saveTranslation()}

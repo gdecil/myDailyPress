@@ -26,6 +26,7 @@ import {
   saveSettings,
   saveToCache,
 } from "@/lib/storage";
+import { fetchSharedEdition, saveSharedEdition } from "@/lib/shared-edition-api";
 import type { AppSettings, FeedSource, RawArticle, TranslatedArticle } from "@/lib/types";
 
 const CATEGORIES = [
@@ -36,7 +37,7 @@ const CATEGORIES = [
   { name: "Scienza", slug: "scienza", icon: "🔬" },
 ];
 
-type EditionPhase = "idle" | "fetching" | "translating" | "ready" | "error";
+type EditionPhase = "loading" | "idle" | "fetching" | "translating" | "ready" | "error";
 
 export default function CategoryPage() {
   const params = useParams();
@@ -65,11 +66,22 @@ export default function CategoryPage() {
   useEffect(() => {
     setFeeds(loadFeeds());
     setSettings(loadSettings());
-    const cache = loadCache();
-    if (cache.size > 0) {
-      setArticles(limitArticlesPerCategory(Array.from(cache.values())));
-      setPhase("ready");
-    }
+    let active = true;
+    setPhase("loading");
+    void fetchSharedEdition()
+      .then(({ articles: edition }) => {
+        if (!active) return;
+        setArticles(edition);
+        setPhase(edition.length > 0 ? "ready" : "idle");
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setErrorMsg(err instanceof Error ? err.message : "Impossibile caricare l'edizione condivisa.");
+        setPhase("error");
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => saveFeeds(feeds), [feeds]);
@@ -148,7 +160,16 @@ export default function CategoryPage() {
         failed = gen.failed;
       }
       if (translatedById.size === 0) throw new Error("Nessuna traduzione valida generata per gli articoli recuperati.");
-      updateCategoryArticles();
+      const categoryArticles = raw.flatMap((article) => {
+        const translated = translatedById.get(article.id);
+        return translated ? [translated] : [];
+      });
+      const edition = [
+        ...articles.filter((article) => article.category.toLowerCase() !== catSlug),
+        ...categoryArticles,
+      ];
+      const sharedEdition = await saveSharedEdition(edition);
+      setArticles(sharedEdition.articles);
       setPhase("ready");
       setStatusMsg("");
       if (failed > 0) setErrorMsg(`${failed} articol${failed === 1 ? "o non tradotto" : "i non tradotti"}.`);
@@ -163,7 +184,7 @@ export default function CategoryPage() {
       setErrorMsg((err as Error).message);
       setPhase("error");
     }
-  }, [feeds, settings.model, catObj, catSlug]);
+  }, [feeds, settings.model, catObj, catSlug, articles]);
 
   const filtered = useMemo(() => {
     let list = articles;
@@ -232,7 +253,7 @@ export default function CategoryPage() {
         )}
         <button
           onClick={() => void generateEdition()}
-          disabled={phase === "fetching" || phase === "translating"}
+          disabled={phase === "loading" || phase === "fetching" || phase === "translating"}
           className="inline-flex items-center gap-1.5 border border-[var(--ink)] rounded px-3 py-1.5 text-xs font-semibold uppercase tracking-wider hover:bg-[var(--ink)] hover:text-[var(--paper-bg)] transition-colors disabled:opacity-50 whitespace-nowrap"
         >
           {phase === "fetching" || phase === "translating" ? (
@@ -278,10 +299,10 @@ export default function CategoryPage() {
           </div>
         )}
 
-        {(phase === "fetching" || phase === "translating") && (
+        {(phase === "loading" || phase === "fetching" || phase === "translating") && (
           <div role="status" className="my-4 flex items-center justify-center gap-3 font-sans text-sm">
             <Loader2 size={18} className="animate-spin text-[var(--rule)]" />
-            <p>{statusMsg}</p>
+            <p>{phase === "loading" ? "Caricamento dell'edizione condivisa…" : statusMsg}</p>
           </div>
         )}
 

@@ -11,9 +11,22 @@ import { ARTICLES_PER_PAGE } from "@/lib/article-selection";
 import type { TranslatedArticle } from "@/lib/types";
 
 export default function SavedArticlesPage() {
-  const { articles: savedArticles, loading, error } = useSavedArticles();
+  const {
+    articles: savedArticles,
+    loading,
+    error,
+    authLoading,
+    adminConfigured,
+    secureConnection,
+    canManageSavedArticles,
+    authError,
+    login,
+    logout,
+  } = useSavedArticles();
   const [readingArticle, setReadingArticle] = useState<TranslatedArticle | null>(null);
   const [page, setPage] = useState(1);
+  const [password, setPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
   const articles = useMemo(
     () => savedArticles.map((entry) => entry.article),
     [savedArticles],
@@ -43,6 +56,73 @@ export default function SavedArticlesPage() {
           </p>
           <h1 className="font-display text-4xl font-bold">Articoli salvati</h1>
         </header>
+
+        <section className="mb-8 border border-[var(--rule)] p-4 font-sans text-sm">
+          {authLoading ? (
+            <p>Verifica autorizzazioni…</p>
+          ) : canManageSavedArticles ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p>Accesso amministratore attivo. Puoi salvare e rimuovere articoli.</p>
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => {
+                  setAuthBusy(true);
+                  void logout().catch(() => undefined).finally(() => setAuthBusy(false));
+                }}
+                className="border border-[var(--rule)] rounded px-3 py-1.5 disabled:opacity-50"
+              >
+                Esci
+              </button>
+            </div>
+          ) : !adminConfigured ? (
+            <p>
+              Salvataggi disabilitati: configura <code>MYDAILYPRESS_ADMIN_PASSWORD</code> sul server
+              (almeno 32 caratteri) e riavvialo.
+            </p>
+          ) : !secureConnection ? (
+            <p>
+              Salvataggi disabilitati su HTTP. Accedi tramite HTTPS per proteggere le credenziali.
+            </p>
+          ) : (
+            <form
+              className="flex flex-wrap items-end gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setAuthBusy(true);
+                void login(password)
+                  .then(() => setPassword(""))
+                  .catch(() => undefined)
+                  .finally(() => setAuthBusy(false));
+              }}
+            >
+              <label className="flex min-w-56 flex-1 flex-col gap-1">
+                <span>Password amministratore</span>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                  maxLength={256}
+                  className="border border-[var(--rule)] bg-transparent rounded px-3 py-2"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={authBusy || !password}
+                className="border border-[var(--ink)] rounded px-4 py-2 font-semibold disabled:opacity-50"
+              >
+                {authBusy ? "Accesso…" : "Accedi"}
+              </button>
+            </form>
+          )}
+          {authError && (
+            <p role="alert" className="mt-3 text-red-700 dark:text-red-300">
+              {authError}
+            </p>
+          )}
+        </section>
 
         {loading && (
           <p className="flex items-center justify-center gap-2 py-16 font-serif italic">

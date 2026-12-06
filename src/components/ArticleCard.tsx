@@ -31,7 +31,7 @@ export default function ArticleCard({ article, variant = "normale", onOpen }: Ar
   const isApertura = variant === "apertura";
   const isBreve = variant === "breve";
   const publishedAt = formatPublishedAt(article.pubDate);
-  const { savedIds, toggleSaved } = useSavedArticles();
+  const { savedIds, toggleSaved, canManageSavedArticles } = useSavedArticles();
   const isSaved = savedIds.has(article.id);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -149,17 +149,19 @@ export default function ArticleCard({ article, variant = "normale", onOpen }: Ar
               {article.fullTextFriendly ? "Articolo integrale disponibile" : "Prova articolo integrale"}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => void handleToggleSaved()}
-            disabled={saving}
-            aria-pressed={isSaved}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:underline disabled:opacity-50"
-            title={isSaved ? "Rimuovi dagli articoli salvati" : "Salva per dopo"}
-          >
-            <Bookmark size={11} fill={isSaved ? "currentColor" : "none"} />
-            {saving ? "Salvataggio…" : isSaved ? "Salvato" : "Salva"}
-          </button>
+          {canManageSavedArticles && (
+            <button
+              type="button"
+              onClick={() => void handleToggleSaved()}
+              disabled={saving}
+              aria-pressed={isSaved}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:underline disabled:opacity-50"
+              title={isSaved ? "Rimuovi dagli articoli salvati" : "Salva per dopo"}
+            >
+              <Bookmark size={11} fill={isSaved ? "currentColor" : "none"} />
+              {saving ? "Salvataggio…" : isSaved ? "Salvato" : "Salva"}
+            </button>
+          )}
         </div>
         {article.link && (
           <a
