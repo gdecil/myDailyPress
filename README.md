@@ -96,7 +96,8 @@ L’app legge al massimo 20 elementi per feed, deduplica gli articoli e selezion
 
 - **Edizione corrente, articoli salvati e traduzioni integrali:** SQLite, per impostazione predefinita in `data/mydailypress.sqlite`. L’edizione corrente è condivisa da tutti gli accessi e resta disponibile fino alla generazione successiva. Aggiornare una categoria sostituisce solo gli articoli di quella categoria; generare dalla home sostituisce l’intera edizione. La cartella viene creata automaticamente. Imposta `MYDAILYPRESS_DB_PATH` per usare un altro percorso.
 - **Feed, preferenze e cache di supporto alle traduzioni:** `localStorage` del browser. La cache di supporto scade dopo 12 ore ed è specifica per browser; non determina l’edizione mostrata.
-- **Gestione degli articoli salvati:** le modifiche richiedono l’accesso amministratore. Imposta `MYDAILYPRESS_ADMIN_PASSWORD` in `.env.local` (ignorato da Git) o nell’ambiente del server, usando un segreto casuale di almeno 32 caratteri; non inserirlo nel repository. L’accesso e il cookie di sessione sono consentiti solo via HTTPS. Se TLS termina su un reverse proxy fidato, imposta `MYDAILYPRESS_TRUST_PROXY_HTTPS=true` solo quando il proxy sovrascrive `X-Forwarded-Proto` e l’accesso HTTP diretto a Next.js è bloccato. Le sessioni durano 12 ore.
+- **Modifiche agli articoli salvati:** le richieste con host locale (`localhost`, loopback o `192.168.x.x`) sono consentite senza password. Gli altri host richiedono `ADMIN_PASSWORD`, impostata nell’ambiente del server o in `.env.local` (ignorato da Git). Il modulo nell’intestazione conserva la password in `sessionStorage` per la scheda corrente e la invia nell’header `x-admin-password`. Le letture restano pubbliche. Questa protezione è intenzionalmente semplice: senza HTTPS la password viaggia in chiaro; usa HTTPS per gli accessi remoti.
+- Il controllo locale usa il nome host della richiesta perché l’inoltro TCP Windows→WSL non conserva l’IP originale del client. Non è un confine di sicurezza forte: un client remoto può falsificare l’header `Host`. Non usarlo per proteggere dati o operazioni critiche.
 - Per conservare i salvati, includi il file SQLite nei backup. Non cancellare `data/mydailypress.sqlite` se vuoi mantenere l’archivio.
 - In WSL, il servizio systemd `mydailypress.service` avvia la versione di produzione sulla porta 3001 e la riavvia in caso di errore. Controlla lo stato con `systemctl status mydailypress` e i log con `journalctl -u mydailypress`.
 
@@ -110,9 +111,8 @@ L’app legge al massimo 20 elementi per feed, deduplica gli articoli e selezion
 - `POST /api/translate-full` — estrae e traduce il testo integrale, restituendo eventi in streaming NDJSON.
 - `GET /api/saved-articles` — elenca gli articoli salvati.
 - `GET /api/saved-articles?translationFor=<id>` — recupera la traduzione integrale archiviata per un articolo.
-- `POST /api/saved-articles` — salva un articolo e, se presente nel body, la sua traduzione integrale; richiede una sessione amministratore.
-- `DELETE /api/saved-articles?id=…` — rimuove un articolo salvato; richiede una sessione amministratore.
-- `/api/admin-session` — controlla, avvia o chiude la sessione amministratore.
+- `POST /api/saved-articles` — salva un articolo e, se presente nel body, la sua traduzione integrale; per gli host non locali richiede `x-admin-password`.
+- `DELETE /api/saved-articles?id=…` — rimuove un articolo salvato; per gli host non locali richiede `x-admin-password`.
 
 ## Risoluzione dei problemi
 

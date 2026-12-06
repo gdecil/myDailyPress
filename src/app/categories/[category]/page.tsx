@@ -9,6 +9,7 @@ import ArticlePagination from "@/components/ArticlePagination";
 import FrontPageGrid from "@/components/FrontPageGrid";
 import FullArticleDrawer from "@/components/FullArticleDrawer";
 import Masthead from "@/components/Masthead";
+import RemoteWritePasswordForm from "@/components/RemoteWritePasswordForm";
 import { useSavedArticles } from "@/components/SavedArticlesProvider";
 import SettingsPanel from "@/components/SettingsPanel";
 import { DEFAULT_FEEDS } from "@/data/default-feeds";
@@ -231,6 +232,7 @@ export default function CategoryPage() {
         >
           Salvati{savedArticlesLoading ? "" : ` (${savedIds.size})`}
         </Link>
+        <RemoteWritePasswordForm />
         {phase === "ready" && (
           <>
             <select

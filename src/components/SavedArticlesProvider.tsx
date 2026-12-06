@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { apiFetch } from "@/lib/api-fetch";
 import type { SavedArticle, TranslatedArticle } from "@/lib/types";
 
 interface SavedArticlesContextValue {
@@ -16,13 +17,6 @@ interface SavedArticlesContextValue {
   savedIds: ReadonlySet<string>;
   loading: boolean;
   error: string;
-  authLoading: boolean;
-  adminConfigured: boolean;
-  secureConnection: boolean;
-  canManageSavedArticles: boolean;
-  authError: string;
-  login: (password: string) => Promise<void>;
-  logout: () => Promise<void>;
   toggleSaved: (article: TranslatedArticle) => Promise<void>;
   saveFullArticleTranslation: (
     article: TranslatedArticle,
@@ -37,45 +31,9 @@ export default function SavedArticlesProvider({ children }: { children: ReactNod
   const [articles, setArticles] = useState<SavedArticle[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [authLoading, setAuthLoading] = useState(true);
-  const [adminConfigured, setAdminConfigured] = useState(false);
-  const [secureConnection, setSecureConnection] = useState(false);
-  const [canManageSavedArticles, setCanManageSavedArticles] = useState(false);
-  const [authError, setAuthError] = useState("");
 
   useEffect(() => {
     let active = true;
-    void fetch("/api/admin-session")
-      .then(async (response) => {
-        const result = (await response.json().catch(() => null)) as
-          | {
-              configured?: boolean;
-              authenticated?: boolean;
-              secureConnection?: boolean;
-              error?: string;
-            }
-          | null;
-        if (
-          !response.ok ||
-          typeof result?.configured !== "boolean" ||
-          typeof result.authenticated !== "boolean" ||
-          typeof result.secureConnection !== "boolean"
-        ) {
-          throw new Error(result?.error ?? `Errore ${response.status} nel controllo accessi.`);
-        }
-        if (active) {
-          setAdminConfigured(result.configured);
-          setCanManageSavedArticles(result.authenticated);
-          setSecureConnection(result.secureConnection);
-        }
-      })
-      .catch((cause: unknown) => {
-        if (active) setAuthError(cause instanceof Error ? cause.message : String(cause));
-      })
-      .finally(() => {
-        if (active) setAuthLoading(false);
-      });
-
     void fetch("/api/saved-articles")
       .then(async (response) => {
         const result = (await response.json().catch(() => null)) as
@@ -97,49 +55,10 @@ export default function SavedArticlesProvider({ children }: { children: ReactNod
     };
   }, []);
 
-  const login = useCallback(async (password: string) => {
-    setAuthError("");
-    try {
-      const response = await fetch("/api/admin-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
-      const result = (await response.json().catch(() => null)) as
-        | { authenticated?: boolean; error?: string }
-        | null;
-      if (!response.ok || result?.authenticated !== true) {
-        throw new Error(result?.error ?? `Errore ${response.status} durante l'accesso.`);
-      }
-      setCanManageSavedArticles(true);
-      setAuthError("");
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : String(cause);
-      setAuthError(message);
-      throw cause;
-    }
-  }, []);
-
-  const logout = useCallback(async () => {
-    setAuthError("");
-    try {
-      const response = await fetch("/api/admin-session", { method: "DELETE" });
-      if (!response.ok) throw new Error(`Errore ${response.status} durante la disconnessione.`);
-      setCanManageSavedArticles(false);
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : String(cause);
-      setAuthError(message);
-      throw cause;
-    }
-  }, []);
-
   const toggleSaved = useCallback(
     async (article: TranslatedArticle) => {
-      if (!canManageSavedArticles) {
-        throw new Error("Accedi come amministratore per modificare gli articoli salvati.");
-      }
       const alreadySaved = articles.some((entry) => entry.article.id === article.id);
-      const response = await fetch(
+      const response = await apiFetch(
         alreadySaved ? `/api/saved-articles?id=${encodeURIComponent(article.id)}` : "/api/saved-articles",
         {
           method: alreadySaved ? "DELETE" : "POST",
@@ -159,10 +78,6 @@ export default function SavedArticlesProvider({ children }: { children: ReactNod
             error?: string;
           }
         | null;
-      if (response.status === 401) {
-        setCanManageSavedArticles(false);
-        setAuthError(result?.error ?? "Sessione scaduta. Accedi di nuovo.");
-      }
       if (!response.ok || (!alreadySaved && (!result?.article || !result.savedAt))) {
         throw new Error(result?.error ?? `Errore ${response.status} nel salvataggio dell'articolo.`);
       }
@@ -184,15 +99,12 @@ export default function SavedArticlesProvider({ children }: { children: ReactNod
       );
       setError("");
     },
-    [articles, canManageSavedArticles],
+    [articles],
   );
 
   const saveFullArticleTranslation = useCallback(
     async (article: TranslatedArticle, translation: string, model: string) => {
-      if (!canManageSavedArticles) {
-        throw new Error("Accedi come amministratore per salvare la traduzione.");
-      }
-      const response = await fetch("/api/saved-articles", {
+      const response = await apiFetch("/api/saved-articles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -209,10 +121,6 @@ export default function SavedArticlesProvider({ children }: { children: ReactNod
             error?: string;
           }
         | null;
-      if (response.status === 401) {
-        setCanManageSavedArticles(false);
-        setAuthError(result?.error ?? "Sessione scaduta. Accedi di nuovo.");
-      }
       if (
         !response.ok ||
         !result?.article ||
@@ -233,7 +141,7 @@ export default function SavedArticlesProvider({ children }: { children: ReactNod
       ]);
       setError("");
     },
-    [canManageSavedArticles],
+    [],
   );
 
   const savedIds = useMemo(() => new Set(articles.map((entry) => entry.article.id)), [articles]);
@@ -243,31 +151,10 @@ export default function SavedArticlesProvider({ children }: { children: ReactNod
       savedIds,
       loading,
       error,
-      authLoading,
-      adminConfigured,
-      secureConnection,
-      canManageSavedArticles,
-      authError,
-      login,
-      logout,
       toggleSaved,
       saveFullArticleTranslation,
     }),
-    [
-      articles,
-      savedIds,
-      loading,
-      error,
-      authLoading,
-      adminConfigured,
-      secureConnection,
-      canManageSavedArticles,
-      authError,
-      login,
-      logout,
-      toggleSaved,
-      saveFullArticleTranslation,
-    ],
+    [articles, savedIds, loading, error, toggleSaved, saveFullArticleTranslation],
   );
 
   return <SavedArticlesContext.Provider value={value}>{children}</SavedArticlesContext.Provider>;

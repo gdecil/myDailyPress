@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { isTranslatedArticle } from "@/lib/article-validation";
 import { normalizePublicationDate } from "@/lib/article-date";
 import { getSavedArticlesDatabase } from "@/lib/saved-articles-db";
+import {
+  isAuthorizedSavedArticleWrite,
+  savedArticleWriteError,
+} from "@/lib/saved-article-write-guard";
 import type { SavedArticle, TranslatedArticle } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -59,8 +62,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  if (!isAdminAuthenticated(request)) {
-    return NextResponse.json({ error: "Accedi come amministratore per modificare i salvati." }, { status: 401 });
+  if (!isAuthorizedSavedArticleWrite(request)) {
+    return NextResponse.json({ error: savedArticleWriteError() }, { status: 401 });
   }
 
   const body = (await request.json().catch(() => null)) as {
@@ -127,8 +130,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  if (!isAdminAuthenticated(request)) {
-    return NextResponse.json({ error: "Accedi come amministratore per modificare i salvati." }, { status: 401 });
+  if (!isAuthorizedSavedArticleWrite(request)) {
+    return NextResponse.json({ error: savedArticleWriteError() }, { status: 401 });
   }
 
   const id = request.nextUrl.searchParams.get("id");
