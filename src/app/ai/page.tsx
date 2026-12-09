@@ -27,6 +27,26 @@ import type { AppSettings, FeedSource, RawArticle, TranslatedArticle } from "@/l
 type Phase = "loading" | "idle" | "fetching" | "translating" | "ready" | "error";
 type Topic = "Modelli" | "App e strumenti" | "Ricerca e industria" | "Open source";
 
+const AI_FEED_NAMES = new Set([...AI_FEEDS, ...AI_OPEN_SOURCE_FEEDS].map((feed) => feed.name));
+
+function selectAiArticles<T extends RawArticle>(articles: T[]): T[] {
+  const aiArticles = new Map<string, T>();
+  const openSourceArticles = new Map<string, T>();
+  for (const article of articles) {
+    const collection = article.category === "Open source AI" ? openSourceArticles : aiArticles;
+    if (!collection.has(article.id)) collection.set(article.id, article);
+  }
+  const newestFirst = (items: T[]) => items.sort(
+    (a, b) => Date.parse(b.pubDate ?? "") - Date.parse(a.pubDate ?? ""),
+  );
+  const selectedAi = newestFirst(Array.from(aiArticles.values())).slice(0, 30);
+  const aiIds = new Set(selectedAi.map((article) => article.id));
+  const selectedOpenSource = newestFirst(Array.from(openSourceArticles.values()))
+    .filter((article) => !aiIds.has(article.id))
+    .slice(0, 20);
+  return [...selectedAi, ...selectedOpenSource];
+}
+
 function getTopic(article: TranslatedArticle): Topic {
   if (article.category === "Open source AI") return "Open source";
   const text = `${article.title} ${article.titolo_it} ${article.description}`.toLowerCase();
@@ -98,21 +118,7 @@ function AiNewsContent() {
         throw new Error(result?.error ?? `Errore ${response.status} nel recupero dei feed AI.`);
       }
 
-      const aiArticles = new Map<string, RawArticle>();
-      const openSourceArticles = new Map<string, RawArticle>();
-      for (const article of result.articles) {
-        const collection = article.category === "Open source AI" ? openSourceArticles : aiArticles;
-        if (!collection.has(article.id)) collection.set(article.id, article);
-      }
-      const newestFirst = (items: RawArticle[]) => items.sort(
-        (a, b) => Date.parse(b.pubDate ?? "") - Date.parse(a.pubDate ?? ""),
-      );
-      const selectedAi = newestFirst(Array.from(aiArticles.values())).slice(0, 30);
-      const aiIds = new Set(selectedAi.map((article) => article.id));
-      const selectedOpenSource = newestFirst(Array.from(openSourceArticles.values()))
-        .filter((article) => !aiIds.has(article.id))
-        .slice(0, 20);
-      const selected = [...selectedAi, ...selectedOpenSource];
+      const selected = selectAiArticles(result.articles);
       if (selected.length === 0) {
         throw new Error(
           result.errors?.length
@@ -183,6 +189,15 @@ function AiNewsContent() {
   useEffect(() => {
     if (!preferencesLoaded || firstFetchStarted.current) return;
     firstFetchStarted.current = true;
+    const cachedArticles = selectAiArticles(
+      Array.from(loadCache().values()).filter((article) => AI_FEED_NAMES.has(article.sourceName)),
+    );
+    if (cachedArticles.length > 0) {
+      setArticles(cachedArticles);
+      setPhase("ready");
+      setStatus("");
+      return;
+    }
     void refreshAiNews();
   }, [preferencesLoaded, refreshAiNews]);
 
