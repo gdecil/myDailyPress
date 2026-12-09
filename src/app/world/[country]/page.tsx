@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, ExternalLink, Globe2, Loader2, Newspaper } from "lucide-react";
+import { ArrowLeft, ExternalLink, Globe2, Loader2, Newspaper, RefreshCw } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import FullArticleDrawer from "@/components/FullArticleDrawer";
@@ -28,12 +28,14 @@ export default function CountryNewsPage() {
   const [collectionStatus, setCollectionStatus] = useState("");
   const [collectionError, setCollectionError] = useState("");
   const [retryToken, setRetryToken] = useState(0);
+  const [configurationLoaded, setConfigurationLoaded] = useState(false);
   const articlesRef = useRef<TranslatedArticle[]>([]);
   const requestedCountriesRef = useRef(new Set<string>());
 
   useEffect(() => {
     setFeeds(loadFeeds());
     setSettings(loadSettings());
+    setConfigurationLoaded(true);
     let active = true;
     void fetchSharedEdition()
       .then(({ articles: edition }) => {
@@ -77,6 +79,7 @@ export default function CountryNewsPage() {
     setCollectionPhase("idle");
     setCollectionStatus("");
     setCollectionError("");
+    if (country) requestedCountriesRef.current.delete(country);
   }, [country]);
 
   const appendAndSaveArticles = useCallback(async (incoming: TranslatedArticle[]) => {
@@ -192,15 +195,27 @@ export default function CountryNewsPage() {
   }, [appendAndSaveArticles, feeds, settings.model]);
 
   useEffect(() => {
-    if (loading || !country || countryArticles.length > 0 || requestedCountriesRef.current.has(country)) return;
+    if (
+      loading ||
+      !configurationLoaded ||
+      !country ||
+      countryArticles.length > 0 ||
+      requestedCountriesRef.current.has(country)
+    ) return;
     requestedCountriesRef.current.add(country);
     void collectCountryNews(country);
-  }, [loading, country, countryArticles.length, retryToken, collectCountryNews]);
+  }, [loading, configurationLoaded, country, countryArticles.length, retryToken, collectCountryNews]);
 
   function retryCollection() {
     if (!country) return;
     requestedCountriesRef.current.delete(country);
     setRetryToken((current) => current + 1);
+  }
+
+  function refreshCountryNews() {
+    if (!country) return;
+    requestedCountriesRef.current.delete(country);
+    void collectCountryNews(country);
   }
 
   return (
@@ -219,6 +234,20 @@ export default function CountryNewsPage() {
         <Link href="/" className="shrink-0 text-xs text-[var(--rule)] hover:text-[var(--ink)]">
           Edizione classica
         </Link>
+        {countryParam && (
+          <button
+            type="button"
+            onClick={refreshCountryNews}
+            disabled={collectionPhase === "fetching" || collectionPhase === "translating" || loading}
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ink)] px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition-colors hover:bg-[var(--ink)] hover:text-[var(--paper-bg)] disabled:opacity-50"
+          >
+            {collectionPhase === "fetching" || collectionPhase === "translating"
+              ? <Loader2 size={13} className="animate-spin" />
+              : <RefreshCw size={13} />}
+            <span className="hidden sm:inline">Aggiorna notizie</span>
+            <span className="sm:hidden">Aggiorna</span>
+          </button>
+        )}
       </nav>
 
       <main className="mx-auto max-w-7xl px-4 py-8 md:px-8">
