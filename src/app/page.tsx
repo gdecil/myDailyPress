@@ -218,6 +218,12 @@ export default function FrontPage() {
           Vista mondo
         </Link>
         <Link
+          href="/ai"
+          className="inline-flex items-center gap-1 border border-[var(--ink)] rounded px-2.5 py-1 text-xs font-semibold hover:bg-[var(--ink)] hover:text-[var(--paper-bg)] transition-colors whitespace-nowrap"
+        >
+          AI mondiale
+        </Link>
+        <Link
           href="/saved"
           className="inline-flex items-center gap-1 border border-[var(--rule)] rounded px-2 py-1 text-xs"
         >

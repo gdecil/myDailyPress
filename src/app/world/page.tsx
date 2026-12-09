@@ -247,6 +247,12 @@ export default function WorldPage() {
         <span className="hidden shrink-0 items-center gap-1 whitespace-nowrap text-xs text-[var(--rule)] sm:inline-flex">
           <Globe2 size={14} /> Vista mondo
         </span>
+        <Link
+          href="/ai"
+          className="shrink-0 rounded border border-[var(--rule)] px-2.5 py-1 text-xs hover:bg-black/5 dark:hover:bg-white/10"
+        >
+          AI mondiale
+        </Link>
         <div className="min-w-3 flex-1" />
         <Link
           href="/saved"

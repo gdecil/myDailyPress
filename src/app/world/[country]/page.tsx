@@ -213,6 +213,9 @@ export default function CountryNewsPage() {
           <ArrowLeft size={13} /> Tutti i paesi
         </Link>
         <div className="flex-1" />
+        <Link href="/ai" className="shrink-0 text-xs text-[var(--rule)] hover:text-[var(--ink)]">
+          AI mondiale
+        </Link>
         <Link href="/" className="shrink-0 text-xs text-[var(--rule)] hover:text-[var(--ink)]">
           Edizione classica
         </Link>
