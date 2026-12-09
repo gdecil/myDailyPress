@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const parser = new RssParser();
-const MAX_ITEMS_PER_FEED = 20;
+const MAX_ITEMS_PER_FEED = 40;
 
 function firstImage(item: Item): string | null {
   // SAFETY: rss-parser espone i tag RSS non standard (media:content, content:encoded)
@@ -82,6 +82,7 @@ async function fetchFeed(feed: FeedSource): Promise<RawArticle[]> {
       pubDate: normalizePublicationDate(publicationDate, fetchedAt),
       imageUrl: safeArticleLink(firstImage(item) ?? "") || null,
       sourceName: feed.name,
+      country: feed.country,
       category: feed.category,
       language: feed.language,
       fullTextFriendly: feed.fullTextFriendly,
@@ -109,6 +110,8 @@ export async function POST(req: NextRequest) {
         !feed ||
         typeof feed.name !== "string" ||
         feed.name.length > 200 ||
+        typeof feed.country !== "string" ||
+        feed.country.length > 100 ||
         typeof feed.url !== "string" ||
         feed.url.length > 2048 ||
         typeof feed.category !== "string" ||

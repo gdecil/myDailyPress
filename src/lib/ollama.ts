@@ -100,8 +100,8 @@ export async function ollamaTranslateStream(opts: {
       model: opts.model,
       keep_alive: -1,
       system:
-        "Sei un traduttore professionale italo/inglese con esperienza giornalistica. " +
-        "Traduci il testo fornito in italiano in modo integrale e fedele, mantenendo il tono, " +
+        "Sei un traduttore professionale multilingue con esperienza giornalistica. " +
+        "Identifica la lingua originale e traduci il testo in italiano in modo integrale e fedele, mantenendo il tono, " +
         "i paragrafi e la terminologia corretta. Restituisci solo testo semplice, senza tag HTML " +
         "o formattazione Markdown. Non aggiungere commenti, non omettere nulla, non riassumere.",
       prompt: `Testo da tradurre integralmente in italiano; mantieni una riga vuota tra i paragrafi:\n\n${opts.text}`,

@@ -4,6 +4,7 @@ import type { GenerateEditionRequest, RawArticle, TranslatedArticle } from "@/li
 
 export const runtime = "nodejs";
 export const maxDuration = 300; // La generazione tramite Ollama può richiedere tempo.
+const MAX_TRANSLATION_BATCH_SIZE = 5;
 
 /**
  * Prompt di sistema ottimizzato per modelli Qwen:
@@ -11,7 +12,7 @@ export const maxDuration = 300; // La generazione tramite Ollama può richiedere
  */
 const SYSTEM_PROMPT = [
   "Sei il redattore di un quotidiano italiano che traduce e rielabora notizie internazionali.",
-  "Ricevi un array JSON di articoli in lingua originale (inglese o spagnolo).",
+  "Ricevi articoli in una o più lingue originali, indicate nel campo language; traducili in italiano.",
   "Per OGNI articolo restituisci un oggetto con esattamente queste chiavi:",
   '- "id": lo stesso id dell\'articolo in ingresso (obbligatorio, per il matching);',
   '- "titolo_it": titolo giornalistico ad effetto in italiano, mai più di 90 caratteri;',
@@ -62,7 +63,7 @@ export async function POST(req: NextRequest) {
     !body ||
     !Array.isArray(body.articles) ||
     body.articles.length === 0 ||
-    body.articles.length > 10 ||
+    body.articles.length > MAX_TRANSLATION_BATCH_SIZE ||
     typeof body.model !== "string" ||
     body.model.length === 0 ||
     body.model.length > 128 ||

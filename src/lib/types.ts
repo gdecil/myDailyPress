@@ -18,6 +18,7 @@ export interface RawArticle {
   pubDate: string | null;
   imageUrl: string | null;
   sourceName: string;
+  country?: string;
   category: string;
   language: string;
   fullTextFriendly: boolean;

@@ -1,6 +1,6 @@
 import type { RawArticle, TranslatedArticle } from "@/lib/types";
 
-const TRANSLATION_BATCH_SIZE = 10;
+export const TRANSLATION_BATCH_SIZE = 5;
 
 export async function translateArticles(
   articles: RawArticle[],

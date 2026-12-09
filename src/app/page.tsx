@@ -120,7 +120,7 @@ export default function FrontPage() {
       const translatedById = new Map<string, TranslatedArticle>();
       for (const article of raw) {
         const cached = cache.get(article.id);
-        if (cached?.model === settings.model) translatedById.set(article.id, cached);
+        if (cached?.model === settings.model) translatedById.set(article.id, { ...cached, ...article });
       }
       const updateArticles = () => {
         const edition = raw.flatMap((article) => {
@@ -211,6 +211,12 @@ export default function FrontPage() {
         <Newspaper size={16} />
         <span className="font-semibold hidden sm:inline">MyDailyPress</span>
         <div className="flex-1" />
+        <Link
+          href="/world"
+          className="inline-flex items-center gap-1 border border-[var(--ink)] rounded px-2.5 py-1 text-xs font-semibold hover:bg-[var(--ink)] hover:text-[var(--paper-bg)] transition-colors"
+        >
+          Vista mondo
+        </Link>
         <Link
           href="/saved"
           className="inline-flex items-center gap-1 border border-[var(--rule)] rounded px-2 py-1 text-xs"

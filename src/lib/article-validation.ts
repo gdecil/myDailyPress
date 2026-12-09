@@ -31,6 +31,7 @@ export function isTranslatedArticle(value: unknown): value is TranslatedArticle 
     optionalText("pubDate", 100) &&
     optionalText("imageUrl", 2048) &&
     boundedString("sourceName", 200) &&
+    (article.country === undefined || boundedString("country", 100)) &&
     boundedString("category", 50) &&
     boundedString("language", 20) &&
     typeof article.fullTextFriendly === "boolean" &&

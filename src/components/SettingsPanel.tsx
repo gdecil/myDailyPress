@@ -2,7 +2,7 @@
 
 import { Cpu, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { CATEGORIES, PRESET_MODELS } from "@/data/default-feeds";
+import { CATEGORIES, COUNTRIES, PRESET_MODELS } from "@/data/default-feeds";
 import type { AppSettings, FeedSource, OllamaModel } from "@/lib/types";
 
 interface SettingsPanelProps {
@@ -29,7 +29,7 @@ export default function SettingsPanel({
   const [models, setModels] = useState<OllamaModel[]>([]);
   const [modelsError, setModelsError] = useState("");
   const [loadingModels, setLoadingModels] = useState(false);
-  const [newFeed, setNewFeed] = useState({ name: "", url: "", category: "Esteri" });
+  const [newFeed, setNewFeed] = useState({ name: "", url: "", category: "Esteri", country: "" });
   const panelRef = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -98,20 +98,20 @@ export default function SettingsPanel({
   function addFeed() {
     const name = newFeed.name.trim();
     const url = newFeed.url.trim();
-    if (!name || !url || feeds.some((f) => f.url === url)) return;
+    if (!name || !url || !newFeed.country || feeds.some((f) => f.url === url)) return;
     onFeedsChange([
       ...feeds,
       {
         name,
         url,
-        country: "—",
+        country: newFeed.country,
         language: "?",
         category: newFeed.category,
         fullTextFriendly: false,
         enabled: true,
       },
     ]);
-    setNewFeed({ name: "", url: "", category: "Esteri" });
+    setNewFeed({ name: "", url: "", category: "Esteri", country: "" });
   }
 
   return (
@@ -242,6 +242,15 @@ export default function SettingsPanel({
               />
               <div className="flex gap-2">
                 <select
+                  value={newFeed.country}
+                  onChange={(e) => setNewFeed({ ...newFeed, country: e.target.value })}
+                  aria-label="Paese della fonte"
+                  className="flex-1 border border-[var(--rule)] bg-transparent rounded px-3 py-1.5 font-sans text-sm"
+                >
+                  <option value="">Seleziona paese</option>
+                  {COUNTRIES.map((country) => <option key={country}>{country}</option>)}
+                </select>
+                <select
                   value={newFeed.category}
                   onChange={(e) => setNewFeed({ ...newFeed, category: e.target.value })}
                   className="flex-1 border border-[var(--rule)] bg-transparent rounded px-3 py-1.5 font-sans text-sm"
@@ -254,6 +263,7 @@ export default function SettingsPanel({
                 </select>
                 <button
                   onClick={addFeed}
+                  disabled={!newFeed.name.trim() || !newFeed.url.trim() || !newFeed.country}
                   className="inline-flex items-center gap-1 border border-[var(--rule)] rounded px-3 py-1.5 font-sans text-sm hover:bg-black/5 dark:hover:bg-white/10"
                 >
                   <Plus size={14} /> Aggiungi

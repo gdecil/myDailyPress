@@ -128,7 +128,7 @@ export default function CategoryPage() {
       const translatedById = new Map<string, TranslatedArticle>();
       for (const article of raw) {
         const cached = cache.get(article.id);
-        if (cached?.model === settings.model) translatedById.set(article.id, cached);
+        if (cached?.model === settings.model) translatedById.set(article.id, { ...cached, ...article });
       }
       const updateCategoryArticles = () => {
         const categoryArticles = raw.flatMap((article) => {
