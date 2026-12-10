@@ -113,67 +113,66 @@ export default function CountryNewsPage() {
     const knownIds = new Set(articlesRef.current.map((article) => article.id));
     const cache = loadCache();
 
-    for (const [feedIndex, feed] of countryFeeds.entries()) {
-      setCollectionPhase("fetching");
-      setCollectionStatus(`Recupero feed ${feedIndex + 1} di ${countryFeeds.length}: ${feed.name}…`);
-      try {
-        const response = await fetch("/api/feeds", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ feeds: [feed] }),
-        });
-        const result = (await response.json().catch(() => null)) as
-          | { articles?: RawArticle[]; errors?: string[]; error?: string }
-          | null;
-        if (!response.ok || !Array.isArray(result?.articles)) {
-          throw new Error(result?.error ?? `Errore ${response.status} nel recupero del feed.`);
-        }
-        failures.push(...(result.errors ?? []));
-        foundArticles += result.articles.length;
-
-        const cached: TranslatedArticle[] = [];
-        const toTranslate: RawArticle[] = [];
-        for (const article of result.articles) {
-          if (knownIds.has(article.id)) continue;
-          knownIds.add(article.id);
-          const cachedArticle = cache.get(article.id);
-          if (cachedArticle?.model === settings.model) {
-            cached.push({ ...cachedArticle, ...article });
-          } else {
-            toTranslate.push(article);
-          }
-        }
-
-        if (cached.length > 0) await appendAndSaveArticles(cached);
-
-        for (let index = 0; index < toTranslate.length; index += TRANSLATION_BATCH_SIZE) {
-          const batch = toTranslate.slice(index, index + TRANSLATION_BATCH_SIZE);
-          setCollectionPhase("translating");
-          setCollectionStatus(
-            `Trovate ${foundArticles} notizie · traduco ${feed.name} (${Math.min(index + batch.length, toTranslate.length)}/${toTranslate.length})…`,
-          );
-          try {
-            const result = await translateArticles(
-              batch,
-              settings.model,
-              (completed, total) => setCollectionStatus(
-                `Traduzione di ${feed.name}: ${completed} di ${total} notizie…`,
-              ),
-            );
-            failedTranslations += result.failed;
-            if (result.translated.length > 0) {
-              saveToCache(result.translated);
-              await appendAndSaveArticles(result.translated);
-            }
-          } catch (cause) {
-            failures.push(
-              `${feed.name}: ${cause instanceof Error ? cause.message : String(cause)}`,
-            );
-          }
-        }
-      } catch (cause) {
-        failures.push(`${feed.name}: ${cause instanceof Error ? cause.message : String(cause)}`);
+    setCollectionStatus(`Recupero ${countryFeeds.length} feed per ${targetCountry}…`);
+    try {
+      const response = await fetch("/api/feeds", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ feeds: countryFeeds }),
+      });
+      const result = (await response.json().catch(() => null)) as
+        | { articles?: RawArticle[]; errors?: string[]; error?: string }
+        | null;
+      if (!response.ok || !Array.isArray(result?.articles)) {
+        throw new Error(result?.error ?? `Errore ${response.status} nel recupero dei feed.`);
       }
+      failures.push(...(result.errors ?? []));
+      foundArticles = result.articles.length;
+
+      const cached: TranslatedArticle[] = [];
+      const toTranslate: RawArticle[] = [];
+      for (const article of result.articles) {
+        if (knownIds.has(article.id)) continue;
+        knownIds.add(article.id);
+        const cachedArticle = cache.get(article.id);
+        if (cachedArticle?.model === settings.model) {
+          cached.push({ ...cachedArticle, ...article });
+        } else {
+          toTranslate.push(article);
+        }
+      }
+
+      if (cached.length > 0) await appendAndSaveArticles(cached);
+
+      for (let index = 0; index < toTranslate.length; index += TRANSLATION_BATCH_SIZE) {
+        const batch = toTranslate.slice(index, index + TRANSLATION_BATCH_SIZE);
+        setCollectionPhase("translating");
+        setCollectionStatus(
+          `Trovate ${foundArticles} notizie · traduco (${Math.min(index + batch.length, toTranslate.length)}/${toTranslate.length})…`,
+        );
+        try {
+          const translation = await translateArticles(
+            batch,
+            settings.model,
+            (completed, total) => setCollectionStatus(
+              `Traduzione di ${completed} di ${total} notizie…`,
+            ),
+          );
+          failedTranslations += translation.failed;
+          if (translation.translated.length > 0) {
+            saveToCache(translation.translated);
+            await appendAndSaveArticles(translation.translated);
+          }
+        } catch (cause) {
+          failures.push(
+            `${targetCountry}: ${cause instanceof Error ? cause.message : String(cause)}`,
+          );
+        }
+      }
+    } catch (cause) {
+      failures.push(
+        `${targetCountry}: ${cause instanceof Error ? cause.message : String(cause)}`,
+      );
     }
 
     setCollectionStatus("");

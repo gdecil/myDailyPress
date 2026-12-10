@@ -66,7 +66,7 @@ OLLAMA_HOST=http://127.0.0.1:11434
 # MYDAILYPRESS_DB_PATH=./data/mydailypress.sqlite
 ```
 
-Se `OLLAMA_HOST` non è impostata, l’app usa `http://172.31.128.1:11434`, che potrebbe non essere raggiungibile in tutti gli ambienti. Se Ollama gira sulla stessa macchina, `http://127.0.0.1:11434` è normalmente l’indirizzo corretto; in container o WSL usa l’indirizzo accessibile dal server.
+Se `OLLAMA_HOST` non è impostata, l’app usa `http://127.0.0.1:11434`. Questo è normalmente l’indirizzo corretto quando Ollama gira sulla stessa macchina Windows. I valori bind `0.0.0.0` vengono automaticamente convertiti in `127.0.0.1`; in container o WSL usa l’indirizzo raggiungibile dal server.
 
 Il modello si può cambiare dal pannello **Impostazioni** dell’app.
 

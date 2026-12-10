@@ -11,6 +11,12 @@ export const maxDuration = 60;
 const parser = new RssParser();
 const MAX_ITEMS_PER_FEED = 40;
 
+function repairTextEncoding(value: string): string {
+  if (!/[ÃÂâ]/.test(value)) return value;
+  const repaired = Buffer.from(value, "latin1").toString("utf8");
+  return repaired !== value && !repaired.includes("\uFFFD") ? repaired : value;
+}
+
 function firstImage(item: Item): string | null {
   // SAFETY: rss-parser espone i tag RSS non standard (media:content, content:encoded)
   // via indici a stringa sull'oggetto Item; il cast è l'unico modo tipizzato possibile.
@@ -64,7 +70,7 @@ async function fetchFeed(feed: FeedSource): Promise<RawArticle[]> {
       "Accept-Language": "en-US,en;q=0.9,it;q=0.8",
     },
   });
-  const parsed = await parser.parseString(text);
+  const parsed = await parser.parseString(repairTextEncoding(text));
   const fetchedAt = new Date();
   const newestFirst = [...parsed.items].sort((a, b) => {
     return itemTimestamp(b) - itemTimestamp(a);
@@ -76,9 +82,11 @@ async function fetchFeed(feed: FeedSource): Promise<RawArticle[]> {
     );
     return {
       id: articleId(link, item.title ?? ""),
-      title: (item.title ?? "").trim().slice(0, 300),
+      title: repairTextEncoding((item.title ?? "").trim()).slice(0, 300),
       link,
-      description: (item.contentSnippet ?? item.content ?? "").replace(/<[^>]+>/g, " ").slice(0, 600),
+      description: repairTextEncoding(
+        (item.contentSnippet ?? item.content ?? "").replace(/<[^>]+>/g, " "),
+      ).slice(0, 600),
       pubDate: normalizePublicationDate(publicationDate, fetchedAt),
       imageUrl: safeArticleLink(firstImage(item) ?? "") || null,
       sourceName: feed.name,

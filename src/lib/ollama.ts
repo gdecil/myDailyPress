@@ -3,7 +3,27 @@
  * Usato esclusivamente dalle API route Next.js (ambiente Node, nessun problema CORS).
  */
 
-export const OLLAMA_HOST = process.env.OLLAMA_HOST || "http://172.31.128.1:11434";
+function normalizeOllamaHost(value: string | undefined): string {
+  let host = value?.trim();
+  if (!host) return "http://127.0.0.1:11434";
+  if (!/^https?:\/\//i.test(host)) {
+    host = `http://${host}`;
+  }
+  try {
+    const url = new URL(host);
+    if (url.hostname === "0.0.0.0" || url.hostname === "::") {
+      url.hostname = "127.0.0.1";
+    }
+    url.pathname = "";
+    url.search = "";
+    url.hash = "";
+    return url.toString().replace(/\/$/, "");
+  } catch {
+    return "http://127.0.0.1:11434";
+  }
+}
+
+export const OLLAMA_HOST = normalizeOllamaHost(process.env.OLLAMA_HOST);
 
 export function formatOllamaError(error: unknown): string {
   const detail = error instanceof Error ? error.message : String(error);
