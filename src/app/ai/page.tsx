@@ -20,7 +20,7 @@ import SaveArticleButton from "@/components/SaveArticleButton";
 import { useSavedArticles } from "@/components/SavedArticlesProvider";
 import SettingsPanel from "@/components/SettingsPanel";
 import { AI_FEEDS, AI_OPEN_SOURCE_FEEDS } from "@/data/ai-feeds";
-import { TRANSLATION_BATCH_SIZE, translateArticles } from "@/lib/client-api";
+import { fetchFeeds, TRANSLATION_BATCH_SIZE, translateArticles } from "@/lib/client-api";
 import { DEFAULT_SETTINGS, loadCache, loadFeeds, loadSettings, saveFeeds, saveSettings, saveToCache } from "@/lib/storage";
 import type { AppSettings, FeedSource, RawArticle, TranslatedArticle } from "@/lib/types";
 
@@ -106,17 +106,7 @@ function AiNewsContent() {
     setStatus("Recupero le notizie dai feed specializzati in AI…");
 
     try {
-      const response = await fetch("/api/feeds", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feeds: [...AI_FEEDS, ...AI_OPEN_SOURCE_FEEDS] }),
-      });
-      const result = (await response.json().catch(() => null)) as
-        | { articles?: RawArticle[]; errors?: string[]; error?: string }
-        | null;
-      if (!response.ok || !Array.isArray(result?.articles)) {
-        throw new Error(result?.error ?? `Errore ${response.status} nel recupero dei feed AI.`);
-      }
+      const result = await fetchFeeds([...AI_FEEDS, ...AI_OPEN_SOURCE_FEEDS]);
 
       const selected = selectAiArticles(result.articles);
       if (selected.length === 0) {

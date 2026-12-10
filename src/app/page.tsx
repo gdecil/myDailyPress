@@ -16,7 +16,7 @@ import {
   ARTICLES_PER_PAGE,
   limitArticlesPerCategory,
 } from "@/lib/article-selection";
-import { translateArticles } from "@/lib/client-api";
+import { fetchFeeds, translateArticles } from "@/lib/client-api";
 import {
   DEFAULT_SETTINGS,
   loadCache,
@@ -92,19 +92,7 @@ export default function FrontPage() {
 
     try {
       // 1. Fetch feed via API route (niente CORS)
-      const feedsRes = await fetch("/api/feeds", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feeds }),
-      });
-      if (!feedsRes.ok) {
-        const err = (await feedsRes.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(err?.error ?? `Errore ${feedsRes.status} nel recupero dei feed RSS.`);
-      }
-      const { articles: fetched, errors } = (await feedsRes.json()) as {
-        articles: RawArticle[];
-        errors: string[];
-      };
+      const { articles: fetched, errors } = await fetchFeeds(feeds);
       const raw = limitArticlesPerCategory(fetched);
       if (raw.length === 0) {
         throw new Error(

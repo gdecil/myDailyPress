@@ -20,7 +20,7 @@ import { useSavedArticles } from "@/components/SavedArticlesProvider";
 import SettingsPanel from "@/components/SettingsPanel";
 import { COUNTRIES, DEFAULT_FEEDS } from "@/data/default-feeds";
 import { limitArticlesPerCategory } from "@/lib/article-selection";
-import { translateArticles } from "@/lib/client-api";
+import { fetchFeeds, translateArticles } from "@/lib/client-api";
 import {
   DEFAULT_SETTINGS,
   loadCache,
@@ -107,17 +107,7 @@ export default function WorldPage() {
     setError("");
     setStatus("Recupero delle notizie dai feed RSS…");
     try {
-      const feedResponse = await fetch("/api/feeds", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feeds }),
-      });
-      const feedResult = (await feedResponse.json().catch(() => null)) as
-        | { articles?: RawArticle[]; errors?: string[]; error?: string }
-        | null;
-      if (!feedResponse.ok || !Array.isArray(feedResult?.articles)) {
-        throw new Error(feedResult?.error ?? `Errore ${feedResponse.status} nel recupero dei feed.`);
-      }
+      const feedResult = await fetchFeeds(feeds);
 
       const raw = limitArticlesPerCategory(feedResult.articles);
       if (raw.length === 0) {
@@ -234,6 +224,10 @@ export default function WorldPage() {
       }))
       .sort((a, b) => b.articles.length - a.articles.length || a.country.localeCompare(b.country, "it"));
   }, [countryForArticle, filteredArticles]);
+  const countriesWithArticles = useMemo(
+    () => new Set(filteredArticles.map(countryForArticle)),
+    [filteredArticles, countryForArticle],
+  );
 
   return (
     <div className="paper-grain min-h-screen">
@@ -335,7 +329,14 @@ export default function WorldPage() {
           >
             <option value="">Seleziona un paese…</option>
             {availableCountries.map((country) => (
-              <option key={country} value={country}>{countryFlag(country)} {country}</option>
+              <option
+                key={country}
+                value={country}
+                className={countriesWithArticles.has(country) ? "text-emerald-700" : "text-[var(--rule)]"}
+                style={countriesWithArticles.has(country) ? { color: "#047857" } : undefined}
+              >
+                {countryFlag(country)} {country}{countriesWithArticles.has(country) ? " · con notizie" : ""}
+              </option>
             ))}
           </select>
         </div>

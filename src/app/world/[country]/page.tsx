@@ -8,12 +8,23 @@ import FullArticleDrawer from "@/components/FullArticleDrawer";
 import SaveArticleButton from "@/components/SaveArticleButton";
 import { COUNTRIES, DEFAULT_FEEDS } from "@/data/default-feeds";
 import { canonicalCountry, countryFlag, countrySlug, isSelectableCountry } from "@/lib/countries";
-import { TRANSLATION_BATCH_SIZE, translateArticles } from "@/lib/client-api";
+import { fetchFeeds, TRANSLATION_BATCH_SIZE, translateArticles } from "@/lib/client-api";
 import { DEFAULT_SETTINGS, loadCache, loadFeeds, loadSettings, saveToCache } from "@/lib/storage";
 import { fetchSharedEdition, saveSharedEdition } from "@/lib/shared-edition-api";
 import type { AppSettings, FeedSource, RawArticle, TranslatedArticle } from "@/lib/types";
 
 type CollectionPhase = "idle" | "fetching" | "translating" | "done" | "error";
+
+function formatArticleDate(pubDate: string | null): string {
+  if (!pubDate) return "Data e ora non disponibili";
+  const date = new Date(pubDate);
+  if (Number.isNaN(date.getTime())) return "Data e ora non disponibili";
+  return new Intl.DateTimeFormat("it-IT", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Europe/Rome",
+  }).format(date);
+}
 
 export default function CountryNewsPage() {
   const { country: countryParam } = useParams<{ country: string }>();
@@ -74,6 +85,10 @@ export default function CountryNewsPage() {
       : [],
     [articles, country, countryForArticle],
   );
+  const countriesWithArticles = useMemo(
+    () => new Set(articles.map(countryForArticle)),
+    [articles, countryForArticle],
+  );
 
   useEffect(() => {
     setCollectionPhase("idle");
@@ -115,17 +130,7 @@ export default function CountryNewsPage() {
 
     setCollectionStatus(`Recupero ${countryFeeds.length} feed per ${targetCountry}…`);
     try {
-      const response = await fetch("/api/feeds", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feeds: countryFeeds }),
-      });
-      const result = (await response.json().catch(() => null)) as
-        | { articles?: RawArticle[]; errors?: string[]; error?: string }
-        | null;
-      if (!response.ok || !Array.isArray(result?.articles)) {
-        throw new Error(result?.error ?? `Errore ${response.status} nel recupero dei feed.`);
-      }
+      const result = await fetchFeeds(countryFeeds);
       failures.push(...(result.errors ?? []));
       foundArticles = result.articles.length;
 
@@ -288,7 +293,14 @@ export default function CountryNewsPage() {
                   className="rounded-full border border-white/30 bg-[#163d38] px-4 py-2 font-sans text-sm text-white"
                 >
                   {availableCountries.map((option) => (
-                    <option key={option} value={option}>{countryFlag(option)} {option}</option>
+                    <option
+                      key={option}
+                      value={option}
+                      className={countriesWithArticles.has(option) ? "text-emerald-700" : "text-[var(--rule)]"}
+                      style={countriesWithArticles.has(option) ? { color: "#047857" } : undefined}
+                    >
+                      {countryFlag(option)} {option}{countriesWithArticles.has(option) ? " · con notizie" : ""}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -376,6 +388,24 @@ export default function CountryNewsPage() {
                           <p className="mb-2 font-sans text-[9px] uppercase tracking-[0.16em] text-white/80">
                             {article.category} · {article.sourceName}
                           </p>
+                          {(() => {
+                            const publishedAt = formatArticleDate(article.pubDate);
+                            const dateTime = article.pubDate && !Number.isNaN(new Date(article.pubDate).getTime())
+                              ? new Date(article.pubDate).toISOString()
+                              : undefined;
+                            return dateTime ? (
+                              <time
+                                dateTime={dateTime}
+                                className="mb-2 block font-sans text-[9px] uppercase tracking-[0.16em] text-white/70"
+                              >
+                                {publishedAt}
+                              </time>
+                            ) : (
+                              <span className="mb-2 block font-sans text-[9px] uppercase tracking-[0.16em] text-white/70">
+                                {publishedAt}
+                              </span>
+                            );
+                          })()}
                           <h2 className="font-display text-xl font-bold leading-tight text-white group-hover:underline md:text-2xl">
                             {article.titolo_it}
                           </h2>

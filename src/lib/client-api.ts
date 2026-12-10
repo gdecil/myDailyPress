@@ -1,6 +1,39 @@
-import type { RawArticle, TranslatedArticle } from "@/lib/types";
+import type { FeedSource, RawArticle, TranslatedArticle } from "@/lib/types";
 
 export const TRANSLATION_BATCH_SIZE = 5;
+export const FEED_REQUEST_BATCH_SIZE = 30;
+
+export async function fetchFeeds(
+  feeds: FeedSource[],
+): Promise<{ articles: RawArticle[]; errors: string[] }> {
+  const articles: RawArticle[] = [];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+
+  for (let i = 0; i < feeds.length; i += FEED_REQUEST_BATCH_SIZE) {
+    const batch = feeds.slice(i, i + FEED_REQUEST_BATCH_SIZE);
+    const response = await fetch("/api/feeds", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ feeds: batch }),
+    });
+    const result = (await response.json().catch(() => null)) as
+      | { articles?: RawArticle[]; errors?: string[]; error?: string }
+      | null;
+    if (!response.ok || !Array.isArray(result?.articles)) {
+      throw new Error(result?.error ?? `Errore ${response.status} nel recupero dei feed RSS.`);
+    }
+    for (const article of result.articles) {
+      if (!seen.has(article.id)) {
+        seen.add(article.id);
+        articles.push(article);
+      }
+    }
+    if (Array.isArray(result.errors)) errors.push(...result.errors);
+  }
+
+  return { articles, errors };
+}
 
 export async function translateArticles(
   articles: RawArticle[],
