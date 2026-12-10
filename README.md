@@ -85,7 +85,7 @@ Le fonti predefinite sono configurabili dal pannello Impostazioni:
 | Categoria | Alcune fonti predefinite |
 | --- | --- |
 | Esteri | The Guardian, BBC News, NPR, France 24, Deutsche Welle, El País, Le Monde |
-| Geopolitica | Al Jazeera English, The Diplomat |
+| Geopolitica | Al Jazeera English, The Diplomat, Foreign Policy, War on the Rocks, Responsible Statecraft, Geopolitical Monitor, The Interpreter, CEPA, Jamestown Foundation, Atlantic Council |
 | Economia | CNBC, The Guardian Business |
 | Tecnologia | Ars Technica, The Verge |
 | Scienza | ScienceDaily, New Scientist |
