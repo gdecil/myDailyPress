@@ -40,21 +40,21 @@ export function loadFeeds(): FeedSource[] {
   if (typeof window === "undefined") return DEFAULT_FEEDS;
   const storedRaw = localStorage.getItem(KEYS.feeds);
   if (!storedRaw) {
-    localStorage.setItem(KEYS.feedDefaultsVersion, "6");
+    localStorage.setItem(KEYS.feedDefaultsVersion, "7");
     return DEFAULT_FEEDS;
   }
   const stored = safeParse<unknown>(storedRaw, DEFAULT_FEEDS);
   if (!Array.isArray(stored)) return DEFAULT_FEEDS;
   let feeds = stored.filter(isFeedSource);
   if (feeds.length === 0) return DEFAULT_FEEDS;
-  if (localStorage.getItem(KEYS.feedDefaultsVersion) !== "6") {
+  if (localStorage.getItem(KEYS.feedDefaultsVersion) !== "7") {
     const existingUrls = new Set(feeds.map((feed) => feed.url));
     feeds = [
       ...feeds,
       ...ADDITIONAL_DEFAULT_FEEDS.filter((feed) => !existingUrls.has(feed.url)),
     ];
     saveFeeds(feeds);
-    localStorage.setItem(KEYS.feedDefaultsVersion, "6");
+    localStorage.setItem(KEYS.feedDefaultsVersion, "7");
   }
   // Garantisce il flag enabled anche su fonti salvate da versioni precedenti
   return feeds.map((f) => ({ ...f, enabled: f.enabled ?? true }));

@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import FullArticleDrawer from "@/components/FullArticleDrawer";
 import SaveArticleButton from "@/components/SaveArticleButton";
-import { COUNTRIES, DEFAULT_FEEDS } from "@/data/default-feeds";
+import { DEFAULT_COUNTRIES, DEFAULT_FEEDS } from "@/data/default-feeds";
 import { canonicalCountry, countryFlag, countrySlug, isSelectableCountry } from "@/lib/countries";
 import { fetchFeeds, TRANSLATION_BATCH_SIZE, translateArticles } from "@/lib/client-api";
 import { DEFAULT_SETTINGS, loadCache, loadFeeds, loadSettings, saveToCache } from "@/lib/storage";
@@ -68,7 +68,7 @@ export default function CountryNewsPage() {
 
   const availableCountries = useMemo(
     () => Array.from(new Set([
-      ...COUNTRIES,
+      ...DEFAULT_COUNTRIES,
       ...feeds.map((feed) => canonicalCountry(feed.country.trim())).filter(isSelectableCountry),
     ])).sort((a, b) => a.localeCompare(b, "it")),
     [feeds],
@@ -110,12 +110,12 @@ export default function CountryNewsPage() {
   }, []);
 
   const collectCountryNews = useCallback(async (targetCountry: string) => {
-    const countryFeeds = feeds.filter(
-      (feed) => feed.enabled !== false && canonicalCountry(feed.country.trim()) === targetCountry,
-    );
+    const countryFeeds = feeds
+      .filter((feed) => canonicalCountry(feed.country.trim()) === targetCountry)
+      .map((feed) => ({ ...feed, enabled: true }));
     if (countryFeeds.length === 0) {
       setCollectionPhase("error");
-      setCollectionError(`Non ci sono feed attivi configurati per ${targetCountry}.`);
+      setCollectionError(`Non ci sono feed RSS configurati per ${targetCountry}.`);
       return;
     }
 

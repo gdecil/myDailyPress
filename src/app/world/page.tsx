@@ -18,7 +18,7 @@ import RemoteWritePasswordForm from "@/components/RemoteWritePasswordForm";
 import SaveArticleButton from "@/components/SaveArticleButton";
 import { useSavedArticles } from "@/components/SavedArticlesProvider";
 import SettingsPanel from "@/components/SettingsPanel";
-import { COUNTRIES, DEFAULT_FEEDS } from "@/data/default-feeds";
+import { DEFAULT_COUNTRIES, DEFAULT_FEEDS } from "@/data/default-feeds";
 import { limitArticlesPerCategory } from "@/lib/article-selection";
 import { fetchFeeds, translateArticles } from "@/lib/client-api";
 import {
@@ -185,7 +185,7 @@ export default function WorldPage() {
 
   const availableCountries = useMemo(
     () => Array.from(new Set([
-      ...COUNTRIES,
+      ...DEFAULT_COUNTRIES,
       ...feeds.map((feed) => feed.country.trim()).filter(isSelectableCountry),
     ])).sort((a, b) => a.localeCompare(b, "it")),
     [feeds],
