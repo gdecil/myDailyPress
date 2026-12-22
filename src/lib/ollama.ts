@@ -67,6 +67,44 @@ export async function ollamaGenerateJSON(opts: {
 }
 
 /**
+ * Embeddings via POST /api/embed (API ufficiale Ollama). Restituisce un vettore
+ * per ogni input; solleva errore se il modello non è disponibile.
+ */
+export async function ollamaEmbed(
+  model: string,
+  input: string[],
+  opts: { truncate?: boolean; signal?: AbortSignal } = {},
+): Promise<number[][]> {
+  if (input.length === 0) return [];
+  const res = await fetch(`${OLLAMA_HOST}/api/embed`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      input,
+      truncate: opts.truncate ?? true,
+      keep_alive: "5m",
+    }),
+    signal: opts.signal,
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Ollama /api/embed ${res.status}: ${body.slice(0, 300)}`);
+  }
+  const data = (await res.json()) as { embeddings?: unknown; error?: string };
+  if (data.error) throw new Error(`Ollama /api/embed: ${data.error.slice(0, 300)}`);
+  if (!Array.isArray(data.embeddings)) {
+    throw new Error("Ollama /api/embed ha restituito un formato non valido.");
+  }
+  return data.embeddings.map((vector) => {
+    if (!Array.isArray(vector) || vector.some((value) => typeof value !== "number")) {
+      throw new Error("Ollama /api/embed ha restituito vettori non validi.");
+    }
+    return vector as number[];
+  });
+}
+
+/**
  * Estrae un array JSON dalla risposta del modello, normalizzando gli involucri
  * comuni ({"articles": [...]}, {"results": [...]}, singolo oggetto).
  */

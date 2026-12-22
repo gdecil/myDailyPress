@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import RssParser, { type Item } from "rss-parser";
 import { normalizePublicationDate } from "@/lib/article-date";
 import { articleId } from "@/lib/storage";
+import { appendRunLog, errorReason } from "@/lib/run-log";
 import { fetchPublicText } from "@/lib/safe-http";
 import type { FeedSource, RawArticle } from "@/lib/types";
 
@@ -142,7 +143,14 @@ export async function POST(req: NextRequest) {
     for (let j = 0; j < results.length; j++) {
       const result = results[j];
       if (result.status === "fulfilled") articles.push(...result.value);
-      else errors.push(`${batch[j].name}: ${String(result.reason)}`);
+      else {
+        const reason = errorReason(result.reason);
+        errors.push(`${batch[j].name}: ${reason}`);
+        void appendRunLog("feeds", `Fonte non raggiungibile: ${batch[j].name}`, {
+          url: batch[j].url,
+          error: reason,
+        });
+      }
     }
   }
 

@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { extractFromHtml } from "@extractus/article-extractor";
 import { DomUtils, parseDocument } from "htmlparser2";
 import { formatOllamaError, ollamaTranslateStream } from "@/lib/ollama";
+import { FALLBACK_MODEL } from "@/lib/storage";
+import { appendRunLog, errorReason } from "@/lib/run-log";
 import { fetchPublicText } from "@/lib/safe-http";
 
 export const runtime = "nodejs";
@@ -90,6 +92,11 @@ export async function POST(req: NextRequest) {
         }
         if (!text || text.length < 200) {
           const reason = extractionError instanceof Error ? ` ${extractionError.message}` : "";
+          void appendRunLog("translate-full", "Estrazione testo integrale fallita", {
+            url,
+            model,
+            error: errorReason(extractionError ?? "nessun contenuto estratto"),
+          });
           send(controller, {
             type: "error",
             message: `Impossibile estrarre il testo integrale da questa fonte. L'articolo potrebbe essere protetto o dietro paywall.${reason}`,
@@ -110,25 +117,53 @@ export async function POST(req: NextRequest) {
         });
         send(controller, { type: "status", message: "Traduzione integrale in corso…" });
 
-        const chunks = await ollamaTranslateStream({
-          model,
-          text,
-          signal: req.signal,
-        });
+        let emitted = false;
+        const onChunk = (chunk: string) => {
+          emitted = true;
+          send(controller, { type: "chunk", text: chunk });
+        };
+        const streamWithModel = async (useModel: string) => {
+          const chunks = await ollamaTranslateStream({
+            model: useModel,
+            text,
+            signal: req.signal,
+          });
+          const reader = chunks.getReader();
+          const decoder = new TextDecoder();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const decoded = decoder.decode(value, { stream: true });
+            if (decoded) onChunk(decoded);
+          }
+          const remaining = decoder.decode();
+          if (remaining) onChunk(remaining);
+        };
 
-        const reader = chunks.getReader();
-        const decoder = new TextDecoder();
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const decoded = decoder.decode(value, { stream: true });
-          if (decoded) send(controller, { type: "chunk", text: decoded });
+        try {
+          await streamWithModel(model);
+        } catch (err) {
+          if (model === FALLBACK_MODEL || emitted) throw err;
+          void appendRunLog("translate-full", `Modello ${model} fallito, uso il fallback ${FALLBACK_MODEL}`, {
+            url,
+            model,
+            error: errorReason(err),
+          });
+          // Il modello primario ha fallito: prova il fallback
+          send(controller, {
+            type: "status",
+            message: `Modello ${model} non disponibile, uso ${FALLBACK_MODEL}…`,
+          });
+          await streamWithModel(FALLBACK_MODEL);
         }
-        const remaining = decoder.decode();
-        if (remaining) send(controller, { type: "chunk", text: remaining });
 
         send(controller, { type: "done" });
       } catch (err) {
+        void appendRunLog("translate-full", "Traduzione integrale fallita", {
+          url,
+          model,
+          error: errorReason(err),
+        });
         send(controller, { type: "error", message: formatOllamaError(err) });
         send(controller, { type: "done" });
       }

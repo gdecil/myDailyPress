@@ -19,8 +19,8 @@ import SaveArticleButton from "@/components/SaveArticleButton";
 import { useSavedArticles } from "@/components/SavedArticlesProvider";
 import SettingsPanel from "@/components/SettingsPanel";
 import { DEFAULT_COUNTRIES, DEFAULT_FEEDS } from "@/data/default-feeds";
-import { limitArticlesPerCategory } from "@/lib/article-selection";
-import { fetchFeeds, translateArticles } from "@/lib/client-api";
+import { applyEmbeddings, embeddingText, selectArticlesDetailed } from "@/lib/article-ranking";
+import { embedTexts, fetchFeeds, logSelectionEvent, translateArticles } from "@/lib/client-api";
 import {
   DEFAULT_SETTINGS,
   loadCache,
@@ -32,7 +32,7 @@ import {
 } from "@/lib/storage";
 import { fetchSharedEdition, saveSharedEdition } from "@/lib/shared-edition-api";
 import { canonicalCountry, countryFlag, countrySlug, isSelectableCountry } from "@/lib/countries";
-import type { AppSettings, FeedSource, RawArticle, TranslatedArticle } from "@/lib/types";
+import type { AppSettings, EditionSelectionInfo, FeedSource, TranslatedArticle } from "@/lib/types";
 
 type Phase = "loading" | "idle" | "fetching" | "translating" | "ready" | "error";
 
@@ -108,8 +108,43 @@ export default function WorldPage() {
     setStatus("Recupero delle notizie dai feed RSS…");
     try {
       const feedResult = await fetchFeeds(feeds);
-
-      const raw = limitArticlesPerCategory(feedResult.articles);
+      const rankingMode = settings.rankingMode ?? "date";
+      const selectionContext = {
+        mode: rankingMode,
+        interests: settings.interests ?? [],
+        weights: settings.weights,
+        feeds,
+      };
+      let selection = selectArticlesDetailed(feedResult.articles, selectionContext);
+      if (rankingMode === "relevance") {
+        void logSelectionEvent("selection", "Selezione mondo per rilevanza completata", {
+          fetched: feedResult.articles.length,
+          selected: selection.articles.length,
+        });
+        if (selection.duplicates.length > 0) {
+          void logSelectionEvent("dedup", `${selection.duplicates.length} titoli simili uniti`, {
+            duplicates: selection.duplicates.length,
+          });
+        }
+        const embeddingModel = settings.embeddingModel?.trim() || "qwen3-embedding:latest";
+        const interestText = (settings.interests ?? []).join(" ").trim() || "notizie internazionali";
+        const embedResult = await embedTexts(
+          [interestText, ...selection.articles.map((article) => embeddingText(article))],
+          embeddingModel,
+        );
+        if (embedResult.available) {
+          const interestVector = embedResult.embeddings.get(interestText);
+          if (interestVector) {
+            selection = {
+              ...selection,
+              articles: applyEmbeddings(selection.articles, interestVector, embedResult.embeddings, selectionContext),
+            };
+          }
+        } else {
+          void logSelectionEvent("embedding", "Embedding non disponibile, fallback euristico", { model: embeddingModel });
+        }
+      }
+      const raw = selection.articles;
       if (raw.length === 0) {
         throw new Error(
           feedResult.errors?.length
@@ -120,19 +155,17 @@ export default function WorldPage() {
 
       const cache = loadCache();
       const translatedById = new Map<string, TranslatedArticle>();
-      const fresh: RawArticle[] = [];
+      const fresh = raw.filter((article) => cache.get(article.id)?.model !== settings.model);
       for (const article of raw) {
         const cached = cache.get(article.id);
         if (cached?.model === settings.model) {
-          translatedById.set(article.id, { ...cached, ...article });
-        } else {
-          fresh.push(article);
+          translatedById.set(article.id, { ...cached, ...article, score: article.score, scoreParts: article.scoreParts, duplicateCount: article.duplicateCount });
         }
       }
       const updateArticles = () => {
         setArticles(raw.flatMap((article) => {
           const translated = translatedById.get(article.id);
-          return translated ? [translated] : [];
+          return translated ? [{ ...translated, score: article.score, scoreParts: article.scoreParts, duplicateCount: article.duplicateCount }] : [];
         }));
       };
       updateArticles();
@@ -159,9 +192,19 @@ export default function WorldPage() {
       }
       const edition = raw.flatMap((article) => {
         const translated = translatedById.get(article.id);
-        return translated ? [translated] : [];
+        return translated ? [{ ...translated, score: article.score, scoreParts: article.scoreParts, duplicateCount: article.duplicateCount }] : [];
       });
-      const snapshot = await saveSharedEdition(edition);
+      const selectionInfo: EditionSelectionInfo | undefined = rankingMode === "relevance"
+        ? {
+            mode: rankingMode,
+            generatedAt: new Date().toISOString(),
+            scores: Object.fromEntries(selection.articles.map((article) => [article.id, article.score])),
+            dedupCount: selection.duplicates.length,
+            embeddingModel: settings.embeddingModel?.trim() || "qwen3-embedding:latest",
+            interests: settings.interests ?? [],
+          }
+        : undefined;
+      const snapshot = await saveSharedEdition(edition, selectionInfo);
       setArticles(snapshot.articles);
       setPhase("ready");
       setStatus("");
@@ -176,7 +219,7 @@ export default function WorldPage() {
       setError(cause instanceof Error ? cause.message : String(cause));
       setPhase("error");
     }
-  }, [feeds, settings.model]);
+  }, [feeds, settings.model, settings.rankingMode, settings.interests, settings.weights, settings.embeddingModel]);
 
   const countryForArticle = useCallback((article: TranslatedArticle) => {
     if (article.country?.trim()) return canonicalCountry(article.country.trim());

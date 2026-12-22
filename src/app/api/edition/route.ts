@@ -1,10 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isTranslatedArticle } from "@/lib/article-validation";
 import { getCurrentEdition, saveCurrentEdition } from "@/lib/edition-cache-db";
+import type { EditionSelectionInfo } from "@/lib/types";
 
 export const runtime = "nodejs";
 
 const MAX_EDITION_ARTICLES = 500;
+
+function isSelectionInfo(value: unknown): value is EditionSelectionInfo {
+  if (!value || typeof value !== "object") return false;
+  const selection = value as Record<string, unknown>;
+  return (
+    (selection.mode === "date" || selection.mode === "relevance") &&
+    typeof selection.generatedAt === "string" &&
+    typeof selection.scores === "object" &&
+    selection.scores !== null &&
+    typeof selection.dedupCount === "number"
+  );
+}
 
 export async function GET() {
   return NextResponse.json(getCurrentEdition(), {
@@ -27,7 +40,12 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: "Edizione non valida." }, { status: 400 });
   }
 
-  const snapshot = saveCurrentEdition(body.articles);
+  const selection = "selection" in body ? body.selection : undefined;
+  if (selection !== undefined && !isSelectionInfo(selection)) {
+    return NextResponse.json({ error: "Metadati di selezione non validi." }, { status: 400 });
+  }
+
+  const snapshot = saveCurrentEdition(body.articles, selection);
   return NextResponse.json(snapshot, {
     headers: { "Cache-Control": "no-store" },
   });

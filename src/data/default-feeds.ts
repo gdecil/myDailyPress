@@ -737,6 +737,7 @@ export const CATEGORIES = [
 
 /** Modelli preimpostati suggeriti (usati come default se installati). */
 export const PRESET_MODELS = [
+  "hf.co/Riyan200324200324/translategemma-12b-it-GGUF:Q6_K",
   "qwen3:14b",
   "smtek/Qwen4-35B-A3B:IQ4_XS",
   "mgraffam/qwen3.8-35B-A3B-empero:latest",

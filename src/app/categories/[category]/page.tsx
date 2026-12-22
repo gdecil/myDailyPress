@@ -13,11 +13,9 @@ import RemoteWritePasswordForm from "@/components/RemoteWritePasswordForm";
 import { useSavedArticles } from "@/components/SavedArticlesProvider";
 import SettingsPanel from "@/components/SettingsPanel";
 import { DEFAULT_FEEDS } from "@/data/default-feeds";
-import {
-  ARTICLES_PER_PAGE,
-  limitArticlesPerCategory,
-} from "@/lib/article-selection";
-import { fetchFeeds, translateArticles } from "@/lib/client-api";
+import { ARTICLES_PER_PAGE } from "@/lib/article-selection";
+import { applyEmbeddings, embeddingText, selectArticlesDetailed } from "@/lib/article-ranking";
+import { embedTexts, fetchFeeds, logSelectionEvent, translateArticles } from "@/lib/client-api";
 import {
   DEFAULT_SETTINGS,
   loadCache,
@@ -28,7 +26,7 @@ import {
   saveToCache,
 } from "@/lib/storage";
 import { fetchSharedEdition, saveSharedEdition } from "@/lib/shared-edition-api";
-import type { AppSettings, FeedSource, RawArticle, TranslatedArticle } from "@/lib/types";
+import type { AppSettings, FeedSource, TranslatedArticle } from "@/lib/types";
 
 const CATEGORIES = [
   { name: "Esteri", slug: "esteri", icon: "🌍" },
@@ -99,10 +97,51 @@ export default function CategoryPage() {
     setStatusMsg(`Recupero feed ${catObj.name}…`);
 
     try {
-      const { articles: fetched, errors } = await fetchFeeds(
-        feeds.filter((f) => f.category.toLowerCase() === catSlug && f.enabled !== false),
-      );
-      const raw = limitArticlesPerCategory(fetched);
+      const categoryFeeds = feeds.filter((f) => f.category.toLowerCase() === catSlug && f.enabled !== false);
+      const { articles: fetched, errors } = await fetchFeeds(categoryFeeds);
+      const rankingMode = settings.rankingMode ?? "date";
+      const selectionContext = {
+        mode: rankingMode,
+        category: catObj.name,
+        interests: settings.interests ?? [],
+        weights: settings.weights,
+        feeds: categoryFeeds,
+      };
+      let selection = selectArticlesDetailed(fetched, selectionContext);
+      if (rankingMode === "relevance") {
+        void logSelectionEvent("selection", "Selezione categoria per rilevanza completata", {
+          category: catObj.name,
+          fetched: fetched.length,
+          selected: selection.articles.length,
+        });
+        if (selection.duplicates.length > 0) {
+          void logSelectionEvent("dedup", `${selection.duplicates.length} titoli simili uniti`, {
+            category: catObj.name,
+            duplicates: selection.duplicates.length,
+          });
+        }
+        const embeddingModel = settings.embeddingModel?.trim() || "qwen3-embedding:latest";
+        const interestText = (settings.interests ?? []).concat(catObj.name).join(" ").trim() || catObj.name;
+        const embedResult = await embedTexts(
+          [interestText, ...selection.articles.map((article) => embeddingText(article))],
+          embeddingModel,
+        );
+        if (embedResult.available) {
+          const interestVector = embedResult.embeddings.get(interestText);
+          if (interestVector) {
+            selection = {
+              ...selection,
+              articles: applyEmbeddings(selection.articles, interestVector, embedResult.embeddings, selectionContext),
+            };
+          }
+        } else {
+          void logSelectionEvent("embedding", "Embedding non disponibile, fallback euristico", {
+            model: embeddingModel,
+            category: catObj.name,
+          });
+        }
+      }
+      const raw = selection.articles;
       if (raw.length === 0) {
         throw new Error(
           errors.length > 0
@@ -116,12 +155,12 @@ export default function CategoryPage() {
       const translatedById = new Map<string, TranslatedArticle>();
       for (const article of raw) {
         const cached = cache.get(article.id);
-        if (cached?.model === settings.model) translatedById.set(article.id, { ...cached, ...article });
+        if (cached?.model === settings.model) translatedById.set(article.id, { ...cached, ...article, score: article.score, scoreParts: article.scoreParts, duplicateCount: article.duplicateCount });
       }
       const updateCategoryArticles = () => {
         const categoryArticles = raw.flatMap((article) => {
           const translated = translatedById.get(article.id);
-          return translated ? [translated] : [];
+          return translated ? [{ ...translated, score: article.score, scoreParts: article.scoreParts, duplicateCount: article.duplicateCount }] : [];
         });
         setArticles((current) => [
           ...current.filter((article) => article.category.toLowerCase() !== catSlug),
@@ -151,7 +190,7 @@ export default function CategoryPage() {
       if (translatedById.size === 0) throw new Error("Nessuna traduzione valida generata per gli articoli recuperati.");
       const categoryArticles = raw.flatMap((article) => {
         const translated = translatedById.get(article.id);
-        return translated ? [translated] : [];
+        return translated ? [{ ...translated, score: article.score, scoreParts: article.scoreParts, duplicateCount: article.duplicateCount }] : [];
       });
       const edition = [
         ...articles.filter((article) => article.category.toLowerCase() !== catSlug),
@@ -173,7 +212,7 @@ export default function CategoryPage() {
       setErrorMsg((err as Error).message);
       setPhase("error");
     }
-  }, [feeds, settings.model, catObj, catSlug, articles]);
+  }, [feeds, settings.model, settings.rankingMode, settings.interests, settings.weights, settings.embeddingModel, catObj, catSlug, articles]);
 
   const filtered = useMemo(() => {
     let list = articles;

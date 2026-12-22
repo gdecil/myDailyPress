@@ -176,6 +176,72 @@ export default function SettingsPanel({
             </p>
           </section>
 
+          {/* --- Selezione articoli --- */}
+          <section>
+            <h3 className="font-sans text-xs uppercase tracking-widest font-semibold mb-3">
+              Selezione articoli
+            </h3>
+            <label className="block font-sans text-sm mb-1" htmlFor="ranking-mode">
+              Ordine edizione
+            </label>
+            <select
+              id="ranking-mode"
+              value={settings.rankingMode ?? "date"}
+              onChange={(e) =>
+                onSettingsChange({
+                  ...settings,
+                  rankingMode: e.target.value === "relevance" ? "relevance" : "date",
+                })
+              }
+              className="w-full border border-[var(--rule)] bg-transparent rounded px-3 py-2 font-sans text-sm"
+            >
+              <option value="date">Per data (comportamento attuale)</option>
+              <option value="relevance">Per rilevanza (sperimentale)</option>
+            </select>
+            <p className="font-sans text-[11px] text-[var(--rule)] mt-2">
+              “Per rilevanza” deduplica titoli simili, bilancia le fonti e mostra un punteggio. Se gli
+              embedding non sono disponibili, usa il fallback euristico.
+            </p>
+
+            <label className="block font-sans text-sm mt-3 mb-1" htmlFor="ranking-interests">
+              Interessi (opzionali, separati da virgola)
+            </label>
+            <input
+              id="ranking-interests"
+              type="text"
+              value={(settings.interests ?? []).join(", ")}
+              onChange={(e) =>
+                onSettingsChange({
+                  ...settings,
+                  interests: e.target.value
+                    .split(",")
+                    .map((value) => value.trim())
+                    .filter(Boolean)
+                    .slice(0, 20),
+                })
+              }
+              placeholder="es. Ucraina, inflazione, semiconduttori"
+              className="w-full border border-[var(--rule)] bg-transparent rounded px-3 py-2 font-sans text-sm"
+            />
+
+            <label className="block font-sans text-sm mt-3 mb-1" htmlFor="embedding-model">
+              Modello embedding Ollama
+            </label>
+            <input
+              id="embedding-model"
+              type="text"
+              value={settings.embeddingModel ?? "qwen3-embedding:latest"}
+              onChange={(e) =>
+                onSettingsChange({ ...settings, embeddingModel: e.target.value.trim().slice(0, 128) })
+              }
+              placeholder="qwen3-embedding:latest"
+              className="w-full border border-[var(--rule)] bg-transparent rounded px-3 py-2 font-sans text-sm"
+            />
+            <p className="font-sans text-[11px] text-[var(--rule)] mt-2">
+              Usato solo con “Per rilevanza”. Default consigliato: <code>qwen3-embedding:latest</code>.
+            </p>
+          </section>
+
           {/* --- Nome giornale --- */}
           <section>
             <h3 className="font-sans text-xs uppercase tracking-widest font-semibold mb-3">Testata</h3>

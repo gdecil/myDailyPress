@@ -40,21 +40,21 @@ export function loadFeeds(): FeedSource[] {
   if (typeof window === "undefined") return DEFAULT_FEEDS;
   const storedRaw = localStorage.getItem(KEYS.feeds);
   if (!storedRaw) {
-    localStorage.setItem(KEYS.feedDefaultsVersion, "8");
+    localStorage.setItem(KEYS.feedDefaultsVersion, "5");
     return DEFAULT_FEEDS;
   }
   const stored = safeParse<unknown>(storedRaw, DEFAULT_FEEDS);
   if (!Array.isArray(stored)) return DEFAULT_FEEDS;
   let feeds = stored.filter(isFeedSource);
   if (feeds.length === 0) return DEFAULT_FEEDS;
-  if (localStorage.getItem(KEYS.feedDefaultsVersion) !== "8") {
+  if (localStorage.getItem(KEYS.feedDefaultsVersion) !== "5") {
     const existingUrls = new Set(feeds.map((feed) => feed.url));
     feeds = [
       ...feeds,
       ...ADDITIONAL_DEFAULT_FEEDS.filter((feed) => !existingUrls.has(feed.url)),
     ];
     saveFeeds(feeds);
-    localStorage.setItem(KEYS.feedDefaultsVersion, "8");
+    localStorage.setItem(KEYS.feedDefaultsVersion, "5");
   }
   // Garantisce il flag enabled anche su fonti salvate da versioni precedenti
   return feeds.map((f) => ({ ...f, enabled: f.enabled ?? true }));
@@ -68,9 +68,16 @@ export function saveFeeds(feeds: FeedSource[]) {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   paperName: "MyDailyPress",
-  model: "qwen3:14b",
+  model: "hf.co/Riyan200324200324/translategemma-12b-it-GGUF:Q6_K",
   darkMode: false,
+  rankingMode: "date",
+  interests: [],
+  embeddingModel: "qwen3-embedding:latest",
 };
+
+export const FALLBACK_MODEL = "qwen3:14b";
+export const DEFAULT_EMBEDDING_MODEL = "qwen3-embedding:latest";
+export const DEFAULT_DEDUP_THRESHOLD = 0.65;
 
 export function loadSettings(): AppSettings {
   if (typeof window === "undefined") return DEFAULT_SETTINGS;
@@ -82,10 +89,25 @@ export function loadSettings(): AppSettings {
         ? saved.model.trim().slice(0, 128)
         : DEFAULT_SETTINGS.model,
     darkMode: typeof saved.darkMode === "boolean" ? saved.darkMode : DEFAULT_SETTINGS.darkMode,
+    rankingMode:
+      saved.rankingMode === "relevance" ? "relevance" : "date",
+    interests: Array.isArray(saved.interests)
+      ? saved.interests.filter((value): value is string => typeof value === "string").map((value) => value.slice(0, 80)).slice(0, 20)
+      : [],
+    embeddingModel:
+      typeof saved.embeddingModel === "string" && saved.embeddingModel.trim()
+        ? saved.embeddingModel.trim().slice(0, 128)
+        : DEFAULT_SETTINGS.embeddingModel,
+    dedupThreshold:
+      typeof saved.dedupThreshold === "number" && Number.isFinite(saved.dedupThreshold)
+        ? Math.max(0.5, Math.min(0.95, saved.dedupThreshold))
+        : DEFAULT_DEDUP_THRESHOLD,
+    weights: saved.weights && typeof saved.weights === "object" ? { ...saved.weights } : undefined,
   };
   const PREVIOUS_DEFAULT_MODELS = [
     "smtek/Qwen4-35B-A3B:IQ4_XS",
     "mgraffam/qwen3.8-35B-A3B-empero:latest",
+    "qwen3:14b",
   ];
   if (PREVIOUS_DEFAULT_MODELS.includes(s.model)) {
     s = { ...s, model: DEFAULT_SETTINGS.model };

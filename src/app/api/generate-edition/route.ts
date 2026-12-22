@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { extractArticleArray, formatOllamaError, ollamaGenerateJSON } from "@/lib/ollama";
+import { appendRunLog, errorReason } from "@/lib/run-log";
 import type { GenerateEditionRequest, RawArticle, TranslatedArticle } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -109,6 +110,13 @@ export async function POST(req: NextRequest) {
       signal: req.signal,
     });
   } catch (err) {
+    const reason = errorReason(err);
+    void appendRunLog("generate-edition", "Chiamata a Ollama fallita", {
+      model: body.model,
+      articleIds: articles.map((a) => a.id),
+      titles: articles.map((a) => a.title),
+      error: reason,
+    });
     return NextResponse.json(
       { error: formatOllamaError(err) },
       { status: 502 }
@@ -133,6 +141,11 @@ export async function POST(req: NextRequest) {
     parsed = extractArticleArray(truncated) as LLMItem[] | null;
   }
   if (!Array.isArray(parsed)) {
+    void appendRunLog("generate-edition", "Il modello non ha restituito JSON valido", {
+      model: body.model,
+      articleIds: articles.map((a) => a.id),
+      rawPreview: raw.slice(0, 500),
+    });
     return NextResponse.json(
       { error: `Il modello non ha restituito JSON valido. Riprova o prova un altro modello.` },
       { status: 502 }
@@ -142,9 +155,29 @@ export async function POST(req: NextRequest) {
   const translated: TranslatedArticle[] = [];
   // Aggiunge anche gli articoli saltati con fallback (null)
   const translatedIds = new Set<string>();
+  const skipped: Array<{ id: string; title: string; reason: string }> = [];
   for (const item of parsed) {
     const original = typeof item.id === "string" ? byId.get(item.id) : undefined;
-    if (!original || translatedIds.has(original.id) || !item.titolo_it || !item.riassunto_it) continue;
+    if (!original) {
+      skipped.push({
+        id: typeof item.id === "string" ? item.id : "(senza id)",
+        title: "",
+        reason: "id non trovato tra gli articoli inviati",
+      });
+      continue;
+    }
+    if (translatedIds.has(original.id)) {
+      skipped.push({ id: original.id, title: original.title, reason: "duplicato nella risposta" });
+      continue;
+    }
+    if (!item.titolo_it || !item.riassunto_it) {
+      skipped.push({
+        id: original.id,
+        title: original.title,
+        reason: "campi titolo_it o riassunto_it mancanti nella risposta del modello",
+      });
+      continue;
+    }
     translatedIds.add(original.id);
     translated.push({
       ...original,
@@ -152,6 +185,18 @@ export async function POST(req: NextRequest) {
       occhiello_it: String(item.occhiello_it ?? "").trim(),
       riassunto_it: String(item.riassunto_it).trim(),
       model: body.model,
+    });
+  }
+
+  // Articoli inviati che il modello non ha tradotto affatto
+  const missing = articles.filter((a) => !translatedIds.has(a.id));
+  if (missing.length > 0 || skipped.length > 0) {
+    void appendRunLog("generate-edition", "Traduzione parziale del batch", {
+      model: body.model,
+      sent: articles.length,
+      translated: translated.length,
+      missing: missing.map((a) => ({ id: a.id, title: a.title })),
+      skipped,
     });
   }
 

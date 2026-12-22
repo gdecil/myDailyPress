@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, ExternalLink, FileText } from "lucide-react";
+import { Bookmark, ExternalLink, FileText, Star } from "lucide-react";
 import { useState } from "react";
 import { useSavedArticles } from "@/components/SavedArticlesProvider";
 import type { TranslatedArticle } from "@/lib/types";
@@ -25,6 +25,21 @@ function formatPublishedAt(pubDate: string | null): { dateTime?: string; label: 
     dateTime: date.toISOString(),
     label: ARTICLE_DATE_FORMATTER.format(date),
   };
+}
+
+function scoreTitle(article: TranslatedArticle): string {
+  const parts = article.scoreParts;
+  if (!parts) return "Punteggio di rilevanza";
+  const rows = [
+    `Freschezza: ${parts.freshness.toFixed(2)}`,
+    `Tema: ${parts.topic.toFixed(2)}`,
+    `Corroborazione: ${parts.corroboration.toFixed(2)}`,
+    `Fonte: ${parts.source.toFixed(2)}`,
+    `Ricchezza: ${parts.richness.toFixed(2)}`,
+    `Località: ${parts.locality.toFixed(2)}`,
+  ];
+  if (typeof parts.topicEmbedding === "number") rows.push(`Tema (embedding): ${parts.topicEmbedding.toFixed(2)}`);
+  return rows.join(" · ");
 }
 
 export default function ArticleCard({ article, variant = "normale", onOpen }: ArticleCardProps) {
@@ -84,6 +99,30 @@ export default function ArticleCard({ article, variant = "normale", onOpen }: Ar
             </time>
           ) : (
             <span>{publishedAt.label}</span>
+          )}
+          {typeof article.score === "number" && article.score > 0 && (
+            <>
+              <span>·</span>
+              <span
+                className="inline-flex items-center gap-1 rounded-sm bg-amber-900/5 px-1.5 py-0.5 font-semibold text-amber-800 dark:bg-amber-400/10 dark:text-amber-300"
+                title={scoreTitle(article)}
+                aria-label={`Punteggio rilevanza ${article.score.toFixed(2)}`}
+              >
+                <Star size={10} aria-hidden="true" />
+                {article.score.toFixed(2)}
+              </span>
+            </>
+          )}
+          {typeof article.duplicateCount === "number" && article.duplicateCount > 0 && (
+            <>
+              <span>·</span>
+              <span
+                className="inline-flex items-center gap-1 rounded-sm bg-black/[0.03] px-1.5 py-0.5 dark:bg-white/5"
+                title={`Titolo simile trovato in ${article.duplicateCount + 1} fonti; mostrato il rappresentante più recente.`}
+              >
+                {article.duplicateCount + 1} fonti
+              </span>
+            </>
           )}
         </div>
 

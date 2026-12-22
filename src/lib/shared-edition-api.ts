@@ -1,4 +1,4 @@
-import type { SharedEditionSnapshot, TranslatedArticle } from "@/lib/types";
+import type { EditionSelectionInfo, SharedEditionSnapshot, TranslatedArticle } from "@/lib/types";
 
 function isSharedEditionSnapshot(value: unknown): value is SharedEditionSnapshot {
   if (!value || typeof value !== "object") return false;
@@ -30,11 +30,12 @@ export async function fetchSharedEdition(): Promise<SharedEditionSnapshot> {
 
 export async function saveSharedEdition(
   articles: TranslatedArticle[],
+  selection?: EditionSelectionInfo,
 ): Promise<SharedEditionSnapshot> {
   const response = await fetch("/api/edition", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ articles }),
+    body: JSON.stringify(selection ? { articles, selection } : { articles }),
   });
   return readSnapshot(response);
 }

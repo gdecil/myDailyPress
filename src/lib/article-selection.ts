@@ -1,7 +1,7 @@
 import type { RawArticle } from "@/lib/types";
 
 export const ARTICLES_PER_PAGE = 10;
-export const MAX_ARTICLES_PER_CATEGORY = 30;
+export const MAX_ARTICLES_PER_CATEGORY = 50;
 
 export function limitArticlesPerCategory<T extends RawArticle>(articles: T[]): T[] {
   const newestFirst = [...articles].sort((a, b) => {
