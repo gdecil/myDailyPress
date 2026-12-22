@@ -22,6 +22,7 @@ import SettingsPanel from "@/components/SettingsPanel";
 import { AI_FEEDS, AI_OPEN_SOURCE_FEEDS } from "@/data/ai-feeds";
 import { fetchFeeds, TRANSLATION_BATCH_SIZE, translateArticles } from "@/lib/client-api";
 import { DEFAULT_SETTINGS, loadCache, loadFeeds, loadSettings, saveFeeds, saveSettings, saveToCache } from "@/lib/storage";
+import { fetchSharedEdition, saveSharedEdition } from "@/lib/shared-edition-api";
 import type { AppSettings, FeedSource, RawArticle, TranslatedArticle } from "@/lib/types";
 
 type Phase = "loading" | "idle" | "fetching" | "translating" | "ready" | "error";
@@ -160,6 +161,21 @@ function AiNewsContent() {
         throw new Error("Nessuna traduzione valida generata per le notizie AI.");
       }
 
+      // Condivide la rassegna AI con le altre sessioni/IP: al prossimo accesso
+      // non sarà necessario riscaricare e ritradurre gli stessi articoli.
+      const aiTranslated = selected.flatMap((article) => {
+        const translated = translatedById.get(article.id);
+        return translated ? [translated] : [];
+      });
+      try {
+        const current = await fetchSharedEdition();
+        const otherArticles = current.articles.filter((article) => !AI_FEED_NAMES.has(article.sourceName));
+        const merged = [...aiTranslated, ...otherArticles].slice(0, 500);
+        await saveSharedEdition(merged, current.selection);
+      } catch {
+        /* la condivisione è best-effort: non blocca la visualizzazione locale */
+      }
+
       setPhase("ready");
       setStatus("");
       const messages = [
@@ -179,17 +195,37 @@ function AiNewsContent() {
   useEffect(() => {
     if (!preferencesLoaded || firstFetchStarted.current) return;
     firstFetchStarted.current = true;
-    const cachedArticles = selectAiArticles(
-      Array.from(loadCache().values()).filter((article) => AI_FEED_NAMES.has(article.sourceName)),
-    );
-    if (cachedArticles.length > 0) {
-      setArticles(cachedArticles);
-      setPhase("ready");
-      setStatus("");
-      return;
-    }
-    void refreshAiNews();
-  }, [preferencesLoaded, refreshAiNews]);
+    let active = true;
+    setPhase("loading");
+
+    // Nessun aggiornamento automatico: legge l'edizione condivisa (anche da un altro IP)
+    // o la cache locale. Il refresh avviene solo con il bottone "Aggiorna AI".
+    void fetchSharedEdition()
+      .then(({ articles: shared }) => {
+        if (!active) return;
+        const sharedAi = selectAiArticles(shared.filter((article) => AI_FEED_NAMES.has(article.sourceName)));
+        const cachedAi = selectAiArticles(
+          Array.from(loadCache().values()).filter((article) => AI_FEED_NAMES.has(article.sourceName)),
+        );
+        const available = sharedAi.length > 0 ? sharedAi : cachedAi;
+        setArticles(available);
+        setPhase(available.length > 0 ? "ready" : "idle");
+        setStatus("");
+      })
+      .catch(() => {
+        if (!active) return;
+        const cachedAi = selectAiArticles(
+          Array.from(loadCache().values()).filter((article) => AI_FEED_NAMES.has(article.sourceName)),
+        );
+        setArticles(cachedAi);
+        setPhase(cachedAi.length > 0 ? "ready" : "idle");
+        setStatus("");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [preferencesLoaded]);
 
   const filteredArticles = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("it");
@@ -284,16 +320,19 @@ function AiNewsContent() {
           </p>
         )}
 
-        {articles.length === 0 && phase === "error" && (
+        {articles.length === 0 && (phase === "error" || phase === "idle") && (
           <div className="my-12 rounded-2xl border border-dashed border-[var(--rule)] px-6 py-12 text-center">
             <Bot size={36} className="mx-auto mb-4 text-[var(--rule)]" />
             <h2 className="font-display text-2xl font-bold">La rassegna AI non è disponibile</h2>
+            <p className="mt-2 font-serif text-sm text-[var(--rule)]">
+              Usa «Aggiorna AI» per raccogliere e tradurre le notizie di oggi.
+            </p>
             <button
               type="button"
               onClick={() => void refreshAiNews()}
               className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#17172f] px-5 py-2.5 font-sans text-sm font-semibold text-white hover:bg-[#29294b]"
             >
-              <RefreshCw size={14} /> Riprova
+              <RefreshCw size={14} /> Aggiorna AI
             </button>
           </div>
         )}
