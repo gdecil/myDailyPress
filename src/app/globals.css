@@ -8,18 +8,32 @@
   --paper-bg: #faf9f6;
   --ink: #1a1a1a;
   --rule: #c9c4b8;
+  color-scheme: light;
 }
 
 .dark-paper {
-  --paper-bg: #1c1a17;
-  --ink: #e8e4da;
-  --rule: #3d3a34;
+  --paper-bg: #181714;
+  --ink: #e6e1d7;
+  --rule: #4a4640;
+  color-scheme: dark;
 }
 
 body {
   background-color: var(--paper-bg);
   color: var(--ink);
   transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+.dark-paper input,
+.dark-paper select,
+.dark-paper textarea {
+  color: var(--ink);
+  background-color: transparent;
+}
+
+.dark-paper option {
+  background-color: #1f1d19;
+  color: #e6e1d7;
 }
 
 /* Grana della carta: noise leggero via SVG inlining */

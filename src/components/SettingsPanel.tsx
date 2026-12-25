@@ -176,6 +176,25 @@ export default function SettingsPanel({
             </p>
           </section>
 
+          {/* --- Aspetto --- */}
+          <section>
+            <h3 className="font-sans text-xs uppercase tracking-widest font-semibold mb-3">
+              Aspetto
+            </h3>
+            <label className="flex items-center gap-3 font-sans text-sm cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={settings.darkMode}
+                onChange={(e) => onSettingsChange({ ...settings, darkMode: e.target.checked })}
+                aria-label="Attiva modalità scura"
+              />
+              <span>Modalità scura (meno affaticante per la vista)</span>
+            </label>
+            <p className="font-sans text-[11px] text-[var(--rule)] mt-2">
+              Usa colori caldi a basso contrasto per la lettura prolungata. La preferenza viene salvata.
+            </p>
+          </section>
+
           {/* --- Selezione articoli --- */}
           <section>
             <h3 className="font-sans text-xs uppercase tracking-widest font-semibold mb-3">
